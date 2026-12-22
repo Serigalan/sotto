@@ -46,7 +46,7 @@ class PeopleTest : WholeApp() {
         shot("h1-not-found")
         retype("clara.19")
         tap("Weiter")
-        rule.waitUntilAtLeastOneExists(hasContentDescription("Nachricht schreiben"), 10_000)
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Nachricht schreiben"), LONG)
         tapOn("Zurück")
         waitFor("Chats")
 

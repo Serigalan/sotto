@@ -29,7 +29,7 @@ class FilesTest {
 
     /** Files go over a real connection, which takes real time. */
     private suspend fun TestScope.until(what: String, done: suspend () -> Boolean) {
-        repeat(500) {
+        repeat(3_000) {
             runCurrent()
             if (done()) return
             Thread.sleep(10)

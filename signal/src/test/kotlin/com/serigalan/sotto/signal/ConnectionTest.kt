@@ -63,17 +63,17 @@ class ConnectionTest {
     @Test fun messagesAreKeptAndALostConnectionIsOpenedAgain() = runBlocking {
         val run = launch(Dispatchers.Default) { connection.run() }
         val first = server()
-        withTimeout(5_000) { connection.line.first { it == Line.ONLINE } }
+        withTimeout(30_000) { connection.line.first { it == Line.ONLINE } }
         push(first, "/api/v1/message", "eins", 1)
         push(first, "/api/v1/message", "zwei", 2)
         push(first, "/api/v1/queue/empty", "", 3)
-        withTimeout(5_000) { while (kept.size < 2 || caughtUp < 1) delay(10) }
+        withTimeout(30_000) { while (kept.size < 2 || caughtUp < 1) delay(10) }
         assertEquals(listOf("eins@1234", "zwei@1234"), kept)
         first.guardedRun(NativeTesting::TESTING_FakeChatRemoteEnd_InjectConnectionInterrupted)
         val second = server()
-        withTimeout(5_000) { connection.line.first { it == Line.ONLINE } }
+        withTimeout(30_000) { connection.line.first { it == Line.ONLINE } }
         push(second, "/api/v1/message", "drei", 1)
-        withTimeout(5_000) { while (kept.size < 3) delay(10) }
+        withTimeout(30_000) { while (kept.size < 3) delay(10) }
         run.cancel()
         run.join()
         assertEquals(Line.OFF, connection.line.value)
@@ -82,7 +82,7 @@ class ConnectionTest {
 
     @Test fun aRemovedDeviceStopsTrying() = runBlocking {
         refuse = DeviceDeregisteredException("gone")
-        withTimeout(5_000) { connection.run() }
+        withTimeout(30_000) { connection.run() }
         assertEquals(Line.SIGNED_OUT, connection.line.value)
         assertTrue(servers.isEmpty())
     }

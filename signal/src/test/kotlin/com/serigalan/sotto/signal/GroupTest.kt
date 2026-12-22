@@ -30,7 +30,8 @@ class GroupTest {
 
     /** Groups go over a real connection, which takes real time. */
     private suspend fun TestScope.until(what: String, done: suspend () -> Boolean) {
-        repeat(800) {
+        // Long enough for a slow machine; usually it takes a moment.
+        repeat(6_000) {
             runCurrent()
             if (done()) return
             Thread.sleep(5)

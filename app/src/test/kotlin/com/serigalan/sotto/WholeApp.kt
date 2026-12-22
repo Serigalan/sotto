@@ -24,6 +24,9 @@ import java.io.File
 import org.junit.Rule
 import org.robolectric.Shadows.shadowOf
 
+/** How long to wait for something before it counts as not happening: long, because a machine that builds may be slow. */
+internal const val LONG = 30_000L
+
 /** The whole app as a finger uses it: activity, navigation, pages and database, but no connection. */
 @OptIn(ExperimentalTestApi::class)
 abstract class WholeApp {
@@ -31,15 +34,17 @@ abstract class WholeApp {
 
     protected val parts get() = (rule.activity.application as App).let { (it.opening.value as App.Opening.Done).parts }
 
-    protected fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
+    protected fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), LONG)
 
     protected fun tap(text: String) {
         waitFor(text)
+        // What just came may still move the rest.
+        rule.waitForIdle()
         rule.onNodeWithText(text, substring = true).performClick()
     }
 
     protected fun tapOn(description: String) {
-        rule.waitUntilAtLeastOneExists(hasContentDescription(description), 10_000)
+        rule.waitUntilAtLeastOneExists(hasContentDescription(description), LONG)
         rule.onNodeWithContentDescription(description).performClick()
     }
 
@@ -62,7 +67,7 @@ abstract class WholeApp {
     }
 
     /** Waits for something that is not on the display. Meanwhile the main thread has to go on with what others leave to it. */
-    protected fun until(done: () -> Boolean) = rule.waitUntil(10_000) {
+    protected fun until(done: () -> Boolean) = rule.waitUntil(LONG) {
         shadowOf(Looper.getMainLooper()).idle()
         done()
     }

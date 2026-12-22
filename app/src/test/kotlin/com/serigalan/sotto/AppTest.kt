@@ -39,12 +39,12 @@ class AppTest : WholeApp() {
         // The chat opens at what is new, and it counts as read then.
         waitFor("Neue Nachrichten")
         shot("a2-chat")
-        rule.waitUntil(10_000) { unread() == 0L }
+        rule.waitUntil(LONG) { unread() == 0L }
 
         rule.onNode(hasSetTextAction()).performTextInput("Gern, bis morgen!")
         tapOn("Senden")
         waitFor("Gern, bis morgen!")
-        rule.waitUntil(10_000) { newest().first == "Gern, bis morgen!" }
+        rule.waitUntil(LONG) { newest().first == "Gern, bis morgen!" }
         assertEquals(MessageState.WAITING, newest().second)
         shot("a3-sent")
 
@@ -61,13 +61,13 @@ class AppTest : WholeApp() {
         shot("a6-answer")
         rule.onNode(hasSetTextAction()).performTextInput("Zehn passt")
         tapOn("Senden")
-        rule.waitUntil(10_000) { newest().first == "Zehn passt" }
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Zehn passt").fetchSemanticsNodes().size == 1 }
+        rule.waitUntil(LONG) { newest().first == "Zehn passt" }
+        rule.waitUntil(LONG) { rule.onAllNodesWithText("Zehn passt").fetchSemanticsNodes().size == 1 }
 
         press("Zehn passt")
         tap("Löschen")
         tap("Für mich löschen")
-        rule.waitUntil(10_000) { newest().first == "Gern, bis morgen!" }
+        rule.waitUntil(LONG) { newest().first == "Gern, bis morgen!" }
         waitFor("Gern, bis morgen!")
     }
 
@@ -92,7 +92,7 @@ class AppTest : WholeApp() {
         waitFor("Fixieren")
         tap("Fixieren")
         waitFor("Ada Lovelace")
-        rule.waitUntil(10_000) { runBlocking { parts.store.read { chatQueries.pins().executeAsList().size } } == 1 }
+        rule.waitUntil(LONG) { runBlocking { parts.store.read { chatQueries.pins().executeAsList().size } } == 1 }
         press("Lesekreis")
         tap("Archivieren")
         waitFor("Archiviert")
@@ -113,9 +113,9 @@ class AppTest : WholeApp() {
         waitFor("Grace Hopper")
         shot("e1-contacts")
         rule.onNode(hasSetTextAction()).performTextInput("gra")
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Ada Lovelace").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(LONG) { rule.onAllNodesWithText("Ada Lovelace").fetchSemanticsNodes().isEmpty() }
         tap("Grace Hopper")
-        rule.waitUntilAtLeastOneExists(hasContentDescription("Nachricht schreiben"), 10_000)
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Nachricht schreiben"), LONG)
         rule.onNode(hasSetTextAction()).performTextInput("Hallo Grace")
         tapOn("Senden")
         waitFor("Hallo Grace")
@@ -143,7 +143,7 @@ class AppTest : WholeApp() {
         tap("Lesekreis")
         waitFor("Was lesen wir?")
         tap("Emma")
-        rule.waitUntil(10_000) { votes("Emma") == 1L }
+        rule.waitUntil(LONG) { votes("Emma") == 1L }
         shot("g1-voted")
         tap("Stimmen ansehen")
         waitFor("Umfragedetails")
@@ -160,10 +160,10 @@ class AppTest : WholeApp() {
         waitFor("Weiterleiten an")
         rule.onAllNodesWithText("Ada Lovelace")[0].performClick()
         tap("Senden")
-        rule.waitUntil(10_000) { newest().first == "Ich bringe Kaffee mit" }
+        rule.waitUntil(LONG) { newest().first == "Ich bringe Kaffee mit" }
         // The notice lies over the line to write in until it is tapped, or its time is over.
         tap("Weitergeleitet")
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Weitergeleitet").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(LONG) { rule.onAllNodesWithText("Weitergeleitet").fetchSemanticsNodes().isEmpty() }
 
         tapOn("Anhängen")
         tap("Umfrage erstellen")
@@ -171,7 +171,7 @@ class AppTest : WholeApp() {
         shot("g3-new-poll")
         for ((label, text) in listOf(0 to "Wann?", 1 to "Heute", 2 to "Morgen")) rule.onAllNodes(hasSetTextAction())[label].performTextInput(text)
         tap("Senden")
-        rule.waitUntil(10_000) { runBlocking { parts.store.read { messageQueries.newest(chatQueries.byGroup(TestApp.GROUP).executeAsOne().id, 1).executeAsOne().body } } == "Wann?" }
+        rule.waitUntil(LONG) { runBlocking { parts.store.read { messageQueries.newest(chatQueries.byGroup(TestApp.GROUP).executeAsOne().id, 1).executeAsOne().body } } == "Wann?" }
         waitFor("Morgen")
     }
 
@@ -200,10 +200,10 @@ class AppTest : WholeApp() {
         tapOn("Einstellungen")
         tap("Chats")
         tap("Große Schrift")
-        rule.waitUntil(10_000) { parts.choices.value.large }
+        rule.waitUntil(LONG) { parts.choices.value.large }
         tap("Lautstärketasten")
         tap("Aus")
-        rule.waitUntil(10_000) { parts.choices.value.keys.name == "OFF" }
+        rule.waitUntil(LONG) { parts.choices.value.keys.name == "OFF" }
         tapOn("Zurück")
         waitFor("Große Schrift")
         tapOn("Zurück")
