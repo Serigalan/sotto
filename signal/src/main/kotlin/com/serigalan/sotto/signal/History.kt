@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.signal.archive.proto.Frame
 import org.signal.libsignal.messagebackup.BackupKey
 import org.signal.libsignal.messagebackup.MessageBackupKey
 import org.signal.libsignal.protocol.ServiceId
@@ -26,7 +25,7 @@ import org.signal.libsignal.protocol.ServiceId
  * Takes over the messages of the main device after linking. It puts them into one encrypted file on Signal's servers,
  * and only this phone got the key for it. Every step can be interrupted and is gone on with later.
  */
-internal class History(private val service: Service, private val files: Files, private val store: Store, private val clock: Clock, private val folder: File) {
+internal class History(private val service: Service, private val files: Files, private val restorer: Restorer, private val store: Store, private val clock: Clock, private val folder: File) {
     private val now = MutableStateFlow<HistoryStep?>(null)
 
     /** How far it is; null when there is nothing to take over. */
@@ -60,7 +59,7 @@ internal class History(private val service: Service, private val files: Files, p
             return Outcome.Again()
         }
         return try {
-            read(archive)
+            restorer.read(archive) { show(HistoryStep.Reading(it)) }
             done()
         } catch (_: IOException) {
             done()
@@ -80,19 +79,6 @@ internal class History(private val service: Service, private val files: Files, p
             clock.now() - since > PATIENCE -> Reply.No(0, "the main device sent nothing")
             reply is Reply.No -> reply
             else -> Reply.Later((reply as? Reply.Later)?.millis)
-        }
-    }
-
-    /** Reads a few entries at a time, so that what arrives in the meantime does not have to wait. */
-    private suspend fun read(archive: ArchiveFile) = archive.open().use { frames ->
-        val reader = store.read { FromArchive(this, clock.now()) }
-        show(HistoryStep.Reading(0))
-        while (true) {
-            val part = ArrayList<Frame>(AT_ONCE)
-            while (part.size < AT_ONCE) part += frames.next() ?: break
-            if (part.isEmpty()) break
-            store.write { part.forEach(reader::take) }
-            show(HistoryStep.Reading(reader.added))
         }
     }
 
@@ -134,7 +120,6 @@ internal class History(private val service: Service, private val files: Files, p
 
         /** A main device with a long history needs its time. */
         const val PATIENCE = 60 * 60_000L
-        const val AT_ONCE = 200
         const val MOST = 2L * 1024 * 1024 * 1024
     }
 }

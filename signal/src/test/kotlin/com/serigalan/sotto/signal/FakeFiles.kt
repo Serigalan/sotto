@@ -20,10 +20,16 @@ internal class FakeFiles {
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                val (what, key) = request.url.pathSegments
+                val what = request.url.pathSegments.first()
+                val key = request.url.pathSegments.last()
                 fun ok(code: Int) = MockResponse(code = code)
                 return when (request.method + " " + what) {
                     "GET attachments" -> kept[key]?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: ok(404)
+                    // Only for whoever shows what the backup server gave them, and in parts if they like.
+                    "GET backups" -> kept[key]?.takeIf { request.headers["reading"] == key }?.let {
+                        val range = request.headers["Range"]?.removePrefix("bytes=")?.split('-')?.map(String::toIntOrNull) ?: return MockResponse.Builder().body(Buffer().write(it)).build()
+                        MockResponse.Builder().code(206).body(Buffer().write(it.substring(range[0]!!, minOf(it.size, (range[1] ?: it.size) + 1)))).build()
+                    } ?: ok(404)
                     "POST all" -> {
                         check(request.headers["Tus-Resumable"] == "1.0.0" && request.headers["Upload-Length"] == request.bodySize.toString() && request.headers["ticket"] == key)
                         kept[key] = request.body!!
@@ -43,8 +49,7 @@ internal class FakeFiles {
     }
     val address: String get() = web.url("/").toString().removeSuffix("/")
 
-    fun place(): UploadPlace {
-        val key = "file${count.incrementAndGet()}"
+    fun place(key: String = "file${count.incrementAndGet()}"): UploadPlace {
         return UploadPlace(cdn, key, "$address/${if (cdn == 3) "all" else "begin"}/$key", mapOf("ticket" to key))
     }
 }

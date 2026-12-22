@@ -182,6 +182,9 @@ internal class LibsignalService(
         return ours { AuthDevicesService(it).getDevices() }.reply { devices -> devices.map { it.id }.filter { it != own } }
     }
 
+    override suspend fun devices(): Reply<List<Known>> =
+        ours { AuthDevicesService(it).getDevices() }.reply { devices -> devices.map { Known(it.id, it.encryptedName.takeIf { name -> name.isNotEmpty() }, it.lastSeen.toEpochMilli()) } }
+
     private val pictures by lazy { AvatarCdnUrlValidationConfig.fromUrlPrefixes(listOf("https://cdn.signal.org/", "https://cdn2.signal.org/", "https://cdn3.signal.org/")) }
 
     override suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told> {
@@ -233,6 +236,16 @@ internal class LibsignalService(
         val reply = nobody({ UnauthUsernamesService(it).lookUpUsernameLink(handle, entropy).await().reply { name -> name } }, { Reply.Later() })
         // What cannot be opened leads to nobody either.
         return if (reply is Reply.No && reply.status == 400) Reply.Ok(null) else reply
+    }
+
+    override suspend fun wholeProfile(key: ProfileKey): Reply<Profile?> {
+        val me = ServiceId.Aci.parseFromString(store.read { this[Account.ACI]!! })
+        return when (val result = ours { AuthProfilesService(it).getProfile(me, key, null, pictures) }) {
+            is RequestResult.Success -> Reply.Ok(result.result?.profile)
+            is RequestResult.RetryableNetworkError -> Reply.Later(result.retryAfter?.toMillis())
+            is RequestResult.ApplicationError -> Reply.No(0, result.cause.javaClass.simpleName)
+            is RequestResult.NonSuccess -> Reply.Ok(null)
+        }
     }
 
     override suspend fun changeProfile(key: ProfileKey, edit: (Profile) -> Profile): Reply<Profile> {

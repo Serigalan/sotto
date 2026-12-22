@@ -8,6 +8,8 @@ import com.serigalan.sotto.core.GroupMember
 import com.serigalan.sotto.core.GroupState
 import com.serigalan.sotto.core.KnownContact
 import com.serigalan.sotto.core.KnownGroup
+import com.serigalan.sotto.core.KnownLink
+import com.serigalan.sotto.core.MediaFiles
 import com.serigalan.sotto.core.LONG_TEXT
 import com.serigalan.sotto.core.Named
 import com.serigalan.sotto.core.Past
@@ -22,6 +24,7 @@ import com.serigalan.sotto.model.LinkPreview
 import com.serigalan.sotto.model.Mention
 import com.serigalan.sotto.model.MessageState
 import com.serigalan.sotto.model.Other
+import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.model.Poll as KeptPoll
 import com.serigalan.sotto.model.Quote as KeptQuote
 import com.serigalan.sotto.model.Role
@@ -30,6 +33,7 @@ import com.serigalan.sotto.model.TextStyle
 import com.serigalan.sotto.store.SottoDb
 import okio.ByteString
 import org.signal.archive.proto.BodyRange
+import org.signal.archive.proto.CallLink
 import org.signal.archive.proto.Chat
 import org.signal.archive.proto.ChatItem
 import org.signal.archive.proto.Contact
@@ -43,6 +47,7 @@ import org.signal.archive.proto.Quote
 import org.signal.archive.proto.Reaction
 import org.signal.archive.proto.Recipient
 import org.signal.archive.proto.SendStatus
+import org.signal.archive.proto.SimpleChatUpdate
 import org.signal.archive.proto.Text
 import org.whispersystems.signalservice.internal.push.AttachmentPointer
 
@@ -55,6 +60,9 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
     private val people = HashMap<Long, Long>()
     private val groups = HashMap<Long, String>()
     private val chats = HashMap<Long, Long>()
+
+    /** Chats with someone who was never accepted: whatever they write is a request, until it is answered. */
+    private val strangers = HashSet<Long>()
     private val events = ArchiveEvents(db, now, people)
 
     /** How many messages were added. */
@@ -75,6 +83,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
             recipient.self != null -> people[id] = self
             contact != null -> contact(contact)?.let { people[id] = it }
             group != null && !group.deletedTombstone -> group(group)?.let { groups[id] = it }
+            recipient.callLink != null -> link(recipient.callLink!!)
         }
     }
 
@@ -87,6 +96,9 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
         val number = contact.e164?.takeIf { it > 0 }?.let { "+$it" }
         if (aci == null && pni == null && number == null) return null
         val known = aci?.let { db.personQueries.byAci(it).executeAsOneOrNull() }
+        // Whoever wrote back then is to be told from someone else who writes under this name now.
+        val key = contact.identityKey?.takeIf { it.size > 0 }?.toByteArray()
+        if (aci != null && key != null && db.keysQueries.identityOf(Owner.ACI, aci).executeAsOneOrNull() == null) db.keysQueries.putIdentity(Owner.ACI, aci, key, now, approved = true)
         // The account's own storage knows its contacts better than a history that may be old.
         if (known != null && (known.contact_name != null || known.profile_name != null)) return db.person(aci, pni, number)
         return db.adopt(
@@ -105,9 +117,21 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
         val snapshot = group.snapshot
         val ref = groupRef(group.masterKey, snapshot?.version ?: 0) ?: return null
         val known = db.grpQueries.byId(ref.id).executeAsOneOrNull()
-        if (known == null) db.adopt(KnownGroup(ref, group.blocked, archived = false, markedUnread = false, mutedUntil = 0), now)
-        if (snapshot != null) db.adopt(ref.id, stateOf(snapshot), null, now)
+        if (known == null) {
+            val chat = db.adopt(KnownGroup(ref, group.blocked, archived = false, markedUnread = false, mutedUntil = 0), now)
+            if (!group.whitelisted) db.chatQueries.setRequest(true, chat)
+        }
+        // Without members nobody had read the group yet; the server is asked then.
+        if (snapshot != null && snapshot.members.isNotEmpty()) db.adopt(ref.id, stateOf(snapshot), null, now)
         return ref.id
+    }
+
+    private fun link(link: CallLink) {
+        if (link.rootKey.size == 0) return
+        val key = link.rootKey.kept()
+        val known = db.callLinkQueries.linkByKey(key.base64()).executeAsOneOrNull()
+        db.adopt(KnownLink(key, link.adminKey?.takeIf { it.size > 0 }?.kept(), deletedAt = 0), now)
+        if (known == null) db.callLinkQueries.setLinkState(link.name, link.restrictions != CallLink.Restrictions.NONE, link.expirationMs, key.base64())
     }
 
     /** How a group was when the history was written; it is read from the server anew once something newer is heard of. */
@@ -122,6 +146,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
             val aci = aciOf(pending.member?.userId, null)
             GroupMember(aci, if (aci == null) id.toServiceIdString().removePrefix("PNI:") else null, Role.INVITED, null, aciOf(pending.addedByUserId, null), pending.timestamp)
         }
+        val banned = group.membersBanned.mapNotNull { someone -> aciOf(someone.userId, null)?.let { GroupMember(it, null, Role.BANNED, at = someone.timestamp) } }
         val asking = group.membersPendingAdminApproval.mapNotNull { pending -> aciOf(pending.userId, null)?.let { GroupMember(it, null, Role.ASKING, at = pending.timestamp) } }
         return GroupState(
             revision = group.version.toLong(), title = group.title?.title.orEmpty(), about = group.description?.descriptionText.orEmpty(),
@@ -129,7 +154,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
             adminsEdit = access?.attributes == Group.AccessControl.AccessRequired.ADMINISTRATOR, adminsAdd = access?.members == Group.AccessControl.AccessRequired.ADMINISTRATOR,
             linkPassword = group.inviteLinkPassword.takeIf { it.size > 0 }?.kept(),
             linkOpen = link == Group.AccessControl.AccessRequired.ANY || link == Group.AccessControl.AccessRequired.ADMINISTRATOR,
-            linkAsks = link == Group.AccessControl.AccessRequired.ADMINISTRATOR, members = members + invited + asking,
+            linkAsks = link == Group.AccessControl.AccessRequired.ADMINISTRATOR, members = members + invited + asking + banned,
         )
     }
 
@@ -139,6 +164,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
         chats[chat.id] = row ?: return
         // A chat that is in use here already has its own order and its own choices.
         if (db.chatQueries.byId(row).executeAsOne().active_at > 0) return
+        if (group == null && people[chat.recipientId].let { it != self && !db.personQueries.byId(it!!).executeAsOne().known }) strangers += row
         db.chatQueries.setArchived(chat.archived, row)
         chat.pinnedOrder?.let { db.chatQueries.setPinned(it.toLong() + 1, row) }
         chat.muteUntilMs?.takeIf { it > now || it < 0 }?.let { db.chatQueries.setMuted(if (it < 0) Long.MAX_VALUE else it, row) }
@@ -151,7 +177,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
         val author = people[item.authorId] ?: return
         if (item.sms) return
         val update = item.updateMessage
-        if (update != null) {
+        if (update != null && update.simpleUpdate?.type != SimpleChatUpdate.Type.UNSUPPORTED_PROTOCOL_MESSAGE) {
             if (events.take(chat, author, item, update)) added++
             return
         }
@@ -161,13 +187,22 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
         val started = item.expireStartDate?.takeIf { it > 0 }
         val timer = (item.expiresInMs ?: 0) / 1000
         val past = Past(
-            chat = chat, author = author, sentAt = versions.first(), receivedAt = item.incoming?.dateReceived?.takeIf { it > 0 } ?: item.dateSent,
+            chat = chat, author = author, sentAt = versions.first(),
+            receivedAt = (item.incoming?.dateReceived ?: item.outgoing?.dateReceived)?.takeIf { it > 0 } ?: item.dateSent,
             draft = said.draft.copy(timer = timer), quote = said.quote, unread = item.incoming?.read == false,
             expiresAt = if (started != null && timer > 0) started + timer * 1000 else null, viewed = said.viewed, edits = versions.drop(1),
             reactions = said.reactions.mapNotNull { r -> people[r.authorId]?.let { Past.Reaction(it, r.emoji, r.sentTimestamp) } },
             votes = said.votes, reached = item.outgoing?.sendStatus.orEmpty().mapNotNull(::reached),
         )
-        if (db.restore(past, now)) added++
+        if (!db.restore(past, now)) return
+        added++
+        if (chat !in strangers) return
+        db.chatQueries.setRequest(author != self, chat)
+        if (author == self) {
+            // Writing to someone answers their request.
+            strangers -= chat
+            db.personQueries.byId(db.chatQueries.byId(chat).executeAsOne().person!!).executeAsOne().let { db.personQueries.setKnown(true, it.id) }
+        }
     }
 
     private class Say(val draft: Draft, val quote: KeptQuote? = null, val reactions: List<Reaction> = emptyList(), val viewed: Boolean = false, val votes: List<Past.Vote> = emptyList())
@@ -189,6 +224,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
         item.paymentNotification?.let { return Say(Draft(other = Other.PAYMENT)) }
         item.giftBadge?.let { return Say(Draft(other = Other.GIFT)) }
         item.poll?.let { return poll(it) }
+        if (item.updateMessage != null) return Say(Draft(other = Other.NEWER))
         return null
     }
 
@@ -211,7 +247,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
     private fun quote(quote: Quote): KeptQuote? = KeptQuote(
         author = people[quote.authorId] ?: return null, sentAt = quote.targetSentTimestamp ?: 0, text = quote.text?.body.orEmpty(),
         mentions = mentions(quote.text?.bodyRanges.orEmpty()).map { Mention(it.start, it.length, db.person(it.aci)) },
-        file = quote.attachments.firstOrNull()?.let { FromWire.kind(it.contentType.orEmpty(), voice = false) } ?: AttachmentKind.PHOTO.takeIf { quote.type == Quote.Type.VIEW_ONCE },
+        file = quote.attachments.firstOrNull()?.let { FromWire.kind(it.contentType.orEmpty(), voice = it.contentType == "audio/aac") } ?: AttachmentKind.PHOTO.takeIf { quote.type == Quote.Type.VIEW_ONCE },
         poll = quote.type == Quote.Type.POLL,
     )
 
@@ -243,7 +279,8 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
             size = (file.locatorInfo?.size ?: 0).toLong() and 0xFFFF_FFFFL, width = file.width?.toLong()?.takeIf { it > 0 }, height = file.height?.toLong()?.takeIf { it > 0 },
             duration = file.audioDurationSeconds?.let { (it * 1000).toLong() }?.takeIf { it > 0 },
             remote = pointer(file, attachment, type).encode().let { Bytes(it) },
-            hash = file.locatorInfo?.plaintextHash?.takeIf { it.size == 32 }?.kept(),
+            hash = file.locatorInfo?.plaintextHash?.takeIf { it.size == 32 }?.kept(), localKey = file.locatorInfo?.localKey?.takeIf { it.size == MediaFiles.KEY }?.kept(),
+            gone = file.locatorInfo?.run { transitCdnKey.isNullOrEmpty() && localKey == null } != false,
         )
     }
 
@@ -255,7 +292,7 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
             cdnKey = place?.transitCdnKey, cdnNumber = place?.transitCdnNumber, uploadTimestamp = place?.transitTierUploadTimestamp,
             key = place?.key.some(), digest = place?.encryptedDigest.some(), size = place?.size, contentType = type, fileName = file.fileName,
             incrementalMac = file.incrementalMac.some(), chunkSize = file.incrementalMacChunkSize, width = file.width, height = file.height, blurHash = file.blurHash,
-            caption = file.caption, flags = when (attachment.flag) {
+            caption = file.caption, clientUuid = attachment.clientUuid, flags = when (attachment.flag) {
                 MessageAttachment.Flag.VOICE_MESSAGE -> AttachmentPointer.Flags.VOICE_MESSAGE.value
                 MessageAttachment.Flag.BORDERLESS -> AttachmentPointer.Flags.BORDERLESS.value
                 MessageAttachment.Flag.GIF -> AttachmentPointer.Flags.GIF.value

@@ -41,6 +41,9 @@ CREATE TABLE member (
 byId:
 SELECT * FROM grp WHERE id = :id;
 
+all:
+SELECT id FROM grp;
+
 add:
 INSERT OR IGNORE INTO grp(id, master_key, standing) VALUES (:id, :master_key, :standing);
 

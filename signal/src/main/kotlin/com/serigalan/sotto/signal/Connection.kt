@@ -7,15 +7,18 @@ import com.serigalan.sotto.core.Power
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.signal.libsignal.internal.await
 import org.signal.libsignal.net.AppExpiredException
@@ -68,15 +71,33 @@ internal class Connection(
         moved.trySend(Unit)
     }
 
+    private val held = MutableStateFlow(false)
+
+    /** Hangs up, and does not connect again before [block] is through. */
+    suspend fun <T> away(block: suspend () -> T): T {
+        held.value = true
+        try {
+            line.first { it != Line.ONLINE && it != Line.CONNECTING }
+            return block()
+        } finally {
+            held.value = false
+        }
+    }
+
     /** Returns when the server no longer accepts this device or this version. */
     suspend fun run() {
         var failures = 0
         while (true) {
+            if (held.value) {
+                lineState.value = Line.WAITING
+                held.first { !it }
+                failures = 0
+            }
             lineState.value = Line.CONNECTING
             val pause: Long = try {
                 val steady = stay()
                 failures = if (steady) 0 else failures + 1
-                if (steady) 0 else pause(failures)
+                if (steady || held.value) 0 else pause(failures)
             } catch (e: CancellationException) {
                 lineState.value = Line.OFF
                 throw e
@@ -149,11 +170,16 @@ internal class Connection(
             }
         }
         val guard = launch { watch(chat, lost) }
+        val holder = launch {
+            held.first { it }
+            hangUp(chat, lost)
+        }
         val reason = try {
             lost.await()
         } finally {
             ours = null
             guard.cancel()
+            holder.cancel()
             // What already arrived is still kept.
             arrivals.close()
         }
@@ -177,14 +203,18 @@ internal class Connection(
                     false
                 }
             }
-            if (!alive) {
-                lost.complete(null)
-                try {
-                    chat.disconnect().await()
-                } catch (_: Exception) {
-                    // It is gone either way.
-                }
-                return
+            if (!alive) return hangUp(chat, lost)
+        }
+    }
+
+    private suspend fun hangUp(chat: AuthenticatedChatConnection, lost: CompletableDeferred<ChatServiceException?>) {
+        // Whoever waits for this goes on right away, and that must not end what is still to be done here.
+        withContext(NonCancellable) {
+            lost.complete(null)
+            try {
+                chat.disconnect().await()
+            } catch (_: Exception) {
+                // It is gone either way.
             }
         }
     }

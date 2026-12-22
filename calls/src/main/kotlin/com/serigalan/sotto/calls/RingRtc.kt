@@ -38,9 +38,9 @@ import org.webrtc.VideoSink
 
 /**
  * Signal's library for calls, as the core wants to see it. Only sound is sent and received: pictures would be of little
- * use on E Ink. [device] is the number of this device.
+ * use on E Ink. [number] tells which device of the account this is; that changes when it becomes the main one.
  */
-class RingRtc(context: Context, self: String, private val device: Int, private val report: (Heard) -> Unit) : CallEngine {
+class RingRtc(context: Context, self: String, private val number: () -> Int, private val report: (Heard) -> Unit) : CallEngine {
 
     /** Someone at the other end. */
     private class Peer(val aci: String) : Remote {
@@ -48,6 +48,7 @@ class RingRtc(context: Context, self: String, private val device: Int, private v
     }
 
     private val Remote.aci get() = (this as Peer).aci
+    private val device get() = number()
     private val manager: CallManager
 
     init {

@@ -4,11 +4,15 @@ package com.serigalan.sotto.signal
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.CallLine
 import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.CloudBackups
+import com.serigalan.sotto.core.Devices
 import com.serigalan.sotto.core.Finding
+import com.serigalan.sotto.core.FolderBackups
 import com.serigalan.sotto.core.GroupEditing
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.Linking
+import com.serigalan.sotto.core.MainResult
 import com.serigalan.sotto.core.MediaFiles
 import com.serigalan.sotto.core.Opener
 import com.serigalan.sotto.core.Outcome
@@ -25,8 +29,8 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.signal.libsignal.internal.await
 import org.signal.libsignal.metadata.certificate.CertificateValidator
@@ -40,7 +44,7 @@ import org.signal.libsignal.net.UnauthenticatedChatConnection
  *
  * @param folder for files that are only needed for a while.
  */
-class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: Power, version: String, folder: File) {
+class Signal(private val store: Store, media: MediaFiles, private val clock: Clock, power: Power, version: String, folder: File) {
     private val network by lazy { Network(Network.Environment.PRODUCTION, Servers.userAgent(version), emptyMap(), Network.BuildVariant.PRODUCTION) }
     private val dialer = object : Dialer {
         override suspend fun asOurselves(listener: ChatConnectionListener): AuthenticatedChatConnection {
@@ -67,7 +71,8 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     private val storage = AccountStorage(service, http, store, clock)
     private val server = GroupServer(service, http, store, clock)
     private val files = Files(http)
-    private val old = History(service, files, store, clock, folder)
+    private val restorer = Restorer(store, clock, power)
+    private val old = History(service, files, restorer, store, clock, folder)
     private val loader = Loader(service, files, media, store, clock, folder)
 
     val line: StateFlow<Line> get() = connection.line
@@ -87,6 +92,13 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     val safety: SafetyNumbers = Fingerprints(store, profiles)
     val calls: CallLine = CallPost(service, http, server, store, office)
     val uploads: Uploads get() = loader
+    private val archiver = Archiver(store, power, "Sotto $version")
+    private val main = MainDevice(service, LibsignalRegistrar { network }, store, clock, { connection.away(it) }) { worked() }
+    private val others = OtherDevices(service, main::become, archiver, loader, office, store, media, clock, power, folder) { office.notAlone() }
+    val devices: Devices get() = others
+    val folderBackups: FolderBackups = LocalBackups(archiver, restorer, store, media, clock, power, folder)
+    val cloudBackups: CloudBackups =
+        SignalCloud(service, LibsignalBackups(connection) { name, password -> network.svrB(name, password) }, files, archiver, restorer, store, clock, power, folder)
     val linking: Linking = Provisioning(
         connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },
         ask = ::register, store = store, clock = clock,
@@ -96,9 +108,12 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     suspend fun run(keep: suspend (ByteArray, Long) -> Unit, worked: () -> Unit) {
         this.keep = keep
         this.worked = worked
-        connection.run()
+        do connection.run() while (line.value == Line.SIGNED_OUT && wasItUs())
         if (line.value == Line.SIGNED_OUT) store.write { this[Account.SIGNED_OUT] = true }
     }
+
+    /** Signal does not know the device any more. Perhaps this phone is the main device by now, and only the answer got lost. */
+    private suspend fun wasItUs(): Boolean = main.isUnderWay() && main.register(null) == MainResult.DONE
 
     fun networkChanged() = connection.networkChanged()
 
@@ -132,6 +147,8 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
         is Work.ReadGroup -> outcome(server.read(work.group, work.by))
         Work.ReadHistory -> old.run()
         is Work.LoadFile -> outcome(loader.load(work.attachment))
+        Work.TellContacts -> others.tellContacts(clock.now())
+        Work.TellProfile -> outcome(main.tellProfile())
         else -> Outcome.Done
     }
 

@@ -22,11 +22,16 @@ internal class Files(private val http: Http, private val server: (Int) -> String
      * Loads the file known as [key] on server [cdn] into [into], going on where an earlier try ended. More than [most]
      * bytes are refused. [progress] hears how much is there and how much there will be, if the server says so.
      */
-    suspend fun load(cdn: Int, key: String, into: File, most: Long, progress: (Long, Long) -> Unit = { _, _ -> }): Reply<Unit> {
+    suspend fun load(cdn: Int, key: String, into: File, most: Long, progress: (Long, Long) -> Unit = { _, _ -> }): Reply<Unit> =
+        load(cdn, "attachments/${URLEncoder.encode(key, "UTF-8")}", into, most, emptyMap(), null, progress)
+
+    /** The same for what lies anywhere else on the server and may take [headers] to get, or only its [first] bytes. */
+    suspend fun load(cdn: Int, path: String, into: File, most: Long, headers: Map<String, String>, first: Long?, progress: (Long, Long) -> Unit): Reply<Unit> {
         val base = server(cdn) ?: return Reply.No(0, "unknown server $cdn")
         val have = if (into.exists()) into.length() else 0
-        val request = Request.Builder().url("$base/attachments/${URLEncoder.encode(key, "UTF-8")}")
-        if (have > 0) request.header("Range", "bytes=$have-")
+        val request = Request.Builder().url("$base/$path")
+        for ((name, value) in headers) request.header(name, value)
+        if (have > 0 || first != null) request.header("Range", "bytes=$have-" + (first?.let { it - 1 } ?: ""))
         return try {
             val response = http.call(request.build())
             // Nothing beyond what we have: it is complete.

@@ -3,7 +3,6 @@ package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Ask
-import com.serigalan.sotto.core.Bytes
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.LinkStep
 import com.serigalan.sotto.core.Linking
@@ -16,13 +15,10 @@ import com.serigalan.sotto.core.person
 import com.serigalan.sotto.core.self
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.core.todo
-import com.serigalan.sotto.model.KeyKind
-import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
 import java.io.IOException
 import java.net.URLEncoder
-import java.security.SecureRandom
 import java.util.Base64
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
@@ -41,8 +37,6 @@ import org.signal.libsignal.protocol.IdentityKey
 import org.signal.libsignal.protocol.IdentityKeyPair
 import org.signal.libsignal.protocol.InvalidMessageException
 import org.signal.libsignal.protocol.ecc.ECPrivateKey
-import org.signal.libsignal.protocol.state.KyberPreKeyRecord
-import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 import org.signal.libsignal.provisioning.v1.RecvProvisionCiphertextState
 import org.whispersystems.signalservice.internal.push.ProvisionMessage
 
@@ -134,17 +128,9 @@ internal class Provisioning(
         val pniKeys = pair(message.pniIdentityKeyPublic?.toByteArray(), message.pniIdentityKeyPrivate?.toByteArray())
         val pni = pniOf(message)
         val code = message.provisioningCode ?: return failed(LinkStep.Why.OTHER)
-        val password = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(18).also(SecureRandom()::nextBytes))
-        val now = clock.now()
-        val ids = List(4) { KeyMaker.firstNumber() }
-        val new = NewDevice(
-            aci, pni.takeIf { pniKeys != null }, message.number?.ifEmpty { null }, password, aciKeys, pniKeys,
-            registration = registration(), pniRegistration = registration(),
-            signed = KeyMaker.signed(ids[0], aciKeys, now), lastResort = KeyMaker.quantum(ids[1], aciKeys, now),
-            pniSigned = pniKeys?.let { KeyMaker.signed(ids[2], it, now) }, pniLastResort = pniKeys?.let { KeyMaker.quantum(ids[3], it, now) },
-        )
+        val new = NewDevice.make(aci, pni.takeIf { pniKeys != null }, message.number?.ifEmpty { null }, aciKeys, pniKeys, clock.now())
         // Whoever has no number is named by the account itself.
-        val login = "${new.number ?: aci}:$password"
+        val login = "${new.number ?: aci}:${new.password}"
         val reply = ask(PATH, Json.encodeToString(LinkRequest.serializer(), new.request(code, name)), "Basic " + Base64.getEncoder().encodeToString(login.encodeToByteArray()))
         return when (reply) {
             is Reply.Ok -> {
@@ -174,48 +160,21 @@ internal class Provisioning(
         null
     }
 
-    /** Between 1 and 16380, as the server demands. */
-    private fun registration() = 1 + SecureRandom().nextInt(16_380)
-
     /** Starts over with the keys, and keeps chats that are already here, unless they are those of another account. */
     private fun SottoDb.keep(new: NewDevice, device: Int, message: ProvisionMessage) {
         val before = this[Account.ACI]
         if (before != null && before != new.aci) forgetEverything()
-        with(keysQueries) {
-            clearIdentities()
-            clearSessions()
-            clearPrekeys()
-            clearUsed()
-            clearSenderKeys()
-            clearShared()
-        }
-        this[Account.ACI] = new.aci
-        this[Account.PNI] = new.pni
-        this[Account.NUMBER] = new.number
-        this[Account.DEVICE] = device.toLong()
-        this[Account.PASSWORD] = new.password
-        this[Account.ACI_KEYS] = Bytes(new.aciKeys.serialize())
-        this[Account.PNI_KEYS] = new.pniKeys?.let { Bytes(it.serialize()) }
-        this[Account.ACI_REGISTRATION] = new.registration.toLong()
-        this[Account.PNI_REGISTRATION] = new.pniRegistration.toLong()
+        keysQueries.clearIdentities()
+        startOver(new, device, clock.now())
         this[Account.PROFILE_KEY] = message.profileKey?.kept()
         this[Account.POOL] = message.accountEntropyPool
         this[Account.MEDIA_KEY] = message.mediaRootBackupKey?.kept()
         this[Account.SALT] = message.authCredentialSalt?.kept()
         this[Account.HISTORY_KEY] = message.ephemeralBackupKey?.takeIf { it.size == 32 }?.kept()
-        this[Account.SIGNED_OUT] = null
         this[Account.SELF] = person(new.aci, new.pni, new.number)
         personQueries.setKnown(true, self)
         message.profileKey?.let { learnProfileKey(self, it.kept()) }
         val now = clock.now()
-        for ((owner, signed, last) in listOf(Triple(Owner.ACI, new.signed, new.lastResort), Triple(Owner.PNI, new.pniSigned, new.pniLastResort))) {
-            if (signed == null || last == null) continue
-            keysQueries.putPrekey(owner, KeyKind.SIGNED, signed.id.toLong(), signed.serialize(), now)
-            keysQueries.putPrekey(owner, KeyKind.LAST_RESORT, last.id.toLong(), last.serialize(), now)
-            this[KeyKeeper.NEXT_SIGNED.getValue(owner)] = KeyMaker.next(signed.id).toLong()
-            this[KeyKeeper.NEXT_QUANTUM.getValue(owner)] = KeyMaker.next(last.id).toLong()
-        }
-        todo(Work.KeepKeys, now, once = true)
         if (this[Account.HISTORY_KEY] != null) todo(Work.ReadHistory, now, once = true)
         todo(Work.ReadStorage, now, once = true)
         todo(Work.ReadProfile(self), now, once = true)
@@ -237,52 +196,4 @@ internal class Provisioning(
             return "sgnl://linkdevice?uuid=${part(address)}&pub_key=${part(Base64.getEncoder().encodeToString(key))}&capabilities=backup5,nopni,nopni2"
         }
     }
-}
-
-/** What the new device is made of. */
-private class NewDevice(
-    val aci: String, val pni: String?, val number: String?, val password: String, val aciKeys: IdentityKeyPair, val pniKeys: IdentityKeyPair?,
-    val registration: Int, val pniRegistration: Int, val signed: SignedPreKeyRecord, val lastResort: KyberPreKeyRecord,
-    val pniSigned: SignedPreKeyRecord?, val pniLastResort: KyberPreKeyRecord?,
-) {
-    fun request(code: String, name: String) = LinkRequest(
-        verificationCode = code,
-        accountAttributes = DeviceAttributes(
-            fetchesMessages = true, registrationId = registration, pniRegistrationId = pniRegistration.takeIf { pniKeys != null },
-            name = Base64.getEncoder().encodeToString(DeviceNames.encrypt(name, aciKeys.publicKey)), capabilities = Capabilities.OURS,
-        ),
-        aciSignedPreKey = SignedKey.of(signed), pniSignedPreKey = pniSigned?.let(SignedKey::of),
-        aciPqLastResortPreKey = SignedKey.of(lastResort), pniPqLastResortPreKey = pniLastResort?.let(SignedKey::of),
-    )
-}
-
-@Serializable
-internal class LinkRequest(
-    val verificationCode: String, val accountAttributes: DeviceAttributes,
-    val aciSignedPreKey: SignedKey, val pniSignedPreKey: SignedKey? = null, val aciPqLastResortPreKey: SignedKey, val pniPqLastResortPreKey: SignedKey? = null,
-)
-
-@Serializable
-internal class DeviceAttributes(
-    val fetchesMessages: Boolean, val registrationId: Int, val pniRegistrationId: Int? = null, val name: String, val capabilities: Map<String, Boolean>,
-)
-
-@Serializable
-internal class SignedKey(val keyId: Int, val publicKey: String, val signature: String) {
-    companion object {
-        private fun text(bytes: ByteArray) = Base64.getEncoder().encodeToString(bytes)
-        fun of(key: SignedPreKeyRecord) = SignedKey(key.id, text(key.keyPair.publicKey.serialize()), text(key.signature))
-        fun of(key: KyberPreKeyRecord) = SignedKey(key.id, text(key.keyPair.publicKey.serialize()), text(key.signature))
-    }
-}
-
-/**
- * What this device can do. An account only has some of these abilities while all its devices do, so leaving one out
- * would take it away from the other devices as well.
- */
-internal object Capabilities {
-    val OURS = mapOf(
-        "storage" to true, "usernameChangeSyncMessage" to true, "optionalPhoneNumber" to true,
-        "replyPrivately" to true, "contactDelete" to true, "adminRemoveAndDelete" to true, "attachmentBackfill" to false,
-    )
 }

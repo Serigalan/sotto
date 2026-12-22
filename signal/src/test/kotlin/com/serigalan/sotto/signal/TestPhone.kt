@@ -42,14 +42,18 @@ import okhttp3.OkHttpClient
 import org.signal.libsignal.protocol.IdentityKeyPair
 
 /** A whole Sotto without Android: database, core and encryption, connected to a [FakeSignal]. */
-internal class TestPhone(private val test: TestScope, private val server: FakeSignal, val aci: String, val number: Int, private val profileKey: Bytes, identity: IdentityKeyPair) {
+internal class TestPhone(private val test: TestScope, private val server: FakeSignal, val aci: String, number: Int, private val profileKey: Bytes, identity: IdentityKeyPair) {
     private val thread = StandardTestDispatcher(test.testScheduler)
     private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") }).also { SottoDb.Schema.create(it) }
     val store = Store(driver, thread, thread)
     val clock = Clock { START + test.currentTime }
     val told = ArrayList<String>()
     private val registration = Random.nextInt(1, 16000)
-    val service = server.seenBy(aci, number)
+
+    /** Which device of its account it is; that changes when it becomes the main one. */
+    var number = number
+        private set
+    val service = server.seenBy(aci) { this.number }
     val keeper = KeyKeeper(service, store, clock)
     private val notices: Notices = object : Notices {
         override fun arrived(message: Long) { told += "arrived" }
@@ -59,7 +63,7 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
         override fun groupCall(chat: Long, era: String?) { calling.groupCalled(chat) }
         override fun filesGone() = Unit
     }
-    private val power = object : Power {
+    val power = object : Power {
         override fun moment() = Unit
         override val inUse = true
         override suspend fun <T> awake(block: suspend () -> T): T = block()
@@ -67,25 +71,30 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     }
     private val folder = java.nio.file.Files.createTempDirectory("phone").toFile()
     val media = MediaFiles(File(folder, "media"))
-    private val loader = Loader(service, Files(Http("test", OkHttpClient())) { server.files.address }, media, store, clock, File(folder, "work"))
+    val loader = Loader(service, Files(Http("test", OkHttpClient())) { server.files.address }, media, store, clock, File(folder, "work"))
     private val groupServer = GroupServer(service, Http("test", OkHttpClient()), store, clock, server.groups.parameters, server.groups.address, server.groups.generic.publicParams)
-    private val post = PostOffice(service, store, Certificate(service, store, clock), clock, groupServer.takeIf { server.crowds })
+    val post = PostOffice(service, store, Certificate(service, store, clock), clock, groupServer.takeIf { server.crowds })
     val engine = Engine(
         store, media, EnvelopeOpener(clock, server.validator), post,
         loader, clock, power, MutableStateFlow(true), notices, elsewhere = { work ->
             when (work) {
                 is Work.LoadFile -> loader.load(work.attachment)
                 is Work.ReadGroup -> groupServer.read(work.group, work.by)
+                Work.KeepKeys -> keeper.check()
+                is Work.TellContacts, is Work.TellProfile -> asked += work
                 else -> Unit
             }
             Outcome.Done
         },
     )
+    /** Work that only the main device has, for a test to do. */
+    val asked = ArrayList<Work>()
+
     /** Whether this phone talks over the mobile network. */
     var busy = false
     lateinit var voices: ToyEngine
     val calling: Calling = Calling(store, post, CallPost(service, Http("test", OkHttpClient()), groupServer, store, post), clock, Times(clock), notices, { busy }, { engine.jobs.nudge() }) { report ->
-        ToyEngine(aci, number, server, report).also { voices = it }
+        ToyEngine(aci, this.number, server, report).also { voices = it }
     }
     val groups by lazy { GroupEditor(service, groupServer, store, clock) { engine.jobs.nudge() } }
     val finder = Finder(service, store)
@@ -114,6 +123,12 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
         scope.launch { engine.run() }
         scope.launch { calling.run() }
         return this
+    }
+
+    /** Signal has it as another device of the account from now on. */
+    fun became(device: Int, registration: Int) {
+        number = device
+        account.devices[device] = FakeSignal.Device(device, registration) { envelope, at -> engine.inbox.keep(envelope, at) }
     }
 
     suspend fun chat(with: TestPhone, knowsKey: Boolean = true): Long = store.write {

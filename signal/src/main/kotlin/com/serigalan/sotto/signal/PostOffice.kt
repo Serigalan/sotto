@@ -122,7 +122,16 @@ internal class PostOffice(
         Sent.Later()
     }
 
+    /** A main device without others would ask for them with every message. */
+    @Volatile private var aloneUntil = 0L
+
+    /** There may be another device of ours by now. */
+    fun notAlone() {
+        aloneUntil = 0
+    }
+
     override suspend fun toOwnDevices(content: SyncContent, sentAt: Long): Sent {
+        if (clock.now() < aloneUntil) return Sent.Done(sealed = false)
         val aci = store.read { this[Account.ACI]!! }
         val bytes = ToWire().write(content, sentAt).encode()
         return sessions.turn(aci) {
@@ -135,7 +144,10 @@ internal class PostOffice(
                         is Reply.Later -> return@turn Sent.Later(reply.millis)
                         is Reply.No -> return@turn Sent.Refused("devices ${reply.status}")
                     }
-                    if (others.isEmpty()) return@turn Sent.Done(sealed = false)
+                    if (others.isEmpty()) {
+                        aloneUntil = clock.now() + ALONE
+                        return@turn Sent.Done(sealed = false)
+                    }
                     others.filter { sessions.meet(id, it, null) is Sessions.Met.With }
                 }
                 if (known.isEmpty()) return@turn Sent.Later()
@@ -214,6 +226,7 @@ internal class PostOffice(
 
     private companion object {
         const val TRIES = 4
+        const val ALONE = 3_600_000L
         const val KEEP_SENT = 24 * 3_600_000L
     }
 }

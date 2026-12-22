@@ -3,6 +3,7 @@ package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.person
 import com.serigalan.sotto.core.restore
+import com.serigalan.sotto.core.self
 import com.serigalan.sotto.model.CallResult
 import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.GroupNews
@@ -32,16 +33,28 @@ internal class ArchiveEvents(private val db: SottoDb, private val now: Long, pri
             update.pollTerminate != null -> add(Event.PollEnded(update.pollTerminate!!.question))
             call != null -> {
                 val result = resultOf(call)
-                add(Event.Call(call.type == IndividualCall.Type.VIDEO_CALL, group = false, result), unread = result == CallResult.MISSED && !call.read)
+                add(Event.Call(call.type == IndividualCall.Type.VIDEO_CALL, group = false, result, call.callId), unread = result == CallResult.MISSED && !call.read)
             }
             groupCall != null -> {
                 val result = resultOf(groupCall)
-                add(Event.Call(group = true, result = result), by = people[groupCall.startedCallRecipientId] ?: author, unread = result == CallResult.MISSED && !groupCall.read)
+                add(Event.Call(group = true, result = result, id = groupCall.callId), by = people[groupCall.startedCallRecipientId] ?: author, unread = result == CallResult.MISSED && !groupCall.read)
             }
             // The changes of one moment come one after the other.
-            else -> update.groupChange?.updates.orEmpty().mapNotNull { change(it) }.forEachIndexed { i, (event, by) -> add(event, item.dateSent + i, by ?: author) }
+            else -> together(update.groupChange?.updates.orEmpty().mapNotNull { change(it) }).forEachIndexed { i, (event, by) -> add(event, item.dateSent + i, by ?: author) }
         }
         return added
+    }
+
+    /** Several people to whom the same happened stand in one line. */
+    private fun together(changes: List<Pair<Event, Long?>>): List<Pair<Event, Long?>> {
+        val all = ArrayList<Pair<Event, Long?>>()
+        for ((event, by) in changes) {
+            val before = all.lastOrNull()?.first as? Event.Group
+            if (before != null && event is Event.Group && event.people.isNotEmpty() && before.what == event.what && (before.by == event.by || event.by in event.people)) {
+                all[all.lastIndex] = before.copy(people = (before.people + event.people).distinct()) to all.last().second
+            } else all += event to by
+        }
+        return all
     }
 
     private fun resultOf(call: IndividualCall): CallResult = when {
@@ -78,6 +91,9 @@ internal class ArchiveEvents(private val db: SottoDb, private val now: Long, pri
             groupJoinRequestUpdate?.let { return news(GroupNews.ASKED, who(it.requestorAci), it.requestorAci) }
             groupJoinRequestApprovalUpdate?.let { return if (it.wasApproved) news(GroupNews.ADDED, who(it.updaterAci), it.requestorAci) else null }
             groupExpirationTimerUpdate?.let { return Event.Timer(it.expiresInMs / 1000) to who(it.updaterAci) }
+            selfInvitedToGroupUpdate?.let { return Event.Group(GroupNews.INVITED, who(it.inviterAci), listOf(db.self)) to who(it.inviterAci) }
+            selfInvitedOtherUserToGroupUpdate?.let { return if (aciOf(it.inviteeServiceId, null) == null) null else news(GroupNews.INVITED, db.self, it.inviteeServiceId) }
+            genericGroupUpdate?.let { return news(GroupNews.UPDATED, who(it.updaterAci)) }
             groupInviteLinkEnabledUpdate?.let { return news(GroupNews.LINK_CHANGED, who(it.updaterAci)) }
             groupInviteLinkDisabledUpdate?.let { return news(GroupNews.LINK_CHANGED, who(it.updaterAci)) }
             groupInviteLinkResetUpdate?.let { return news(GroupNews.LINK_CHANGED, who(it.updaterAci)) }

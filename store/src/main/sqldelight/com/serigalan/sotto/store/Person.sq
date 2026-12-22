@@ -114,3 +114,7 @@ SELECT last_insert_rowid();
 
 blocked:
 SELECT id FROM person WHERE blocked = 1;
+
+-- Everyone about whom something was chosen here, whether there is a chat with them or not.
+familiar:
+SELECT id FROM person WHERE known = 1 OR blocked = 1 OR verified = 1 OR nickname IS NOT NULL OR contact_name IS NOT NULL;

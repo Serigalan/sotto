@@ -115,6 +115,22 @@ sealed interface Work {
         override val lane get() = "keys"
     }
 
+    /** Everyone the account knows, for a device that asked. */
+    @Serializable
+    @SerialName("contacts")
+    data object TellContacts : Work {
+        override val kind get() = JobKind.SEND_SYNC
+        override val lane get() = "sync"
+    }
+
+    /** Signal forgets a profile when another phone becomes the main device; it is told once more. */
+    @Serializable
+    @SerialName("profile-again")
+    data object TellProfile : Work {
+        override val kind get() = JobKind.WRITE_PROFILE
+        override val lane get() = "profile"
+    }
+
     @Serializable
     @SerialName("history")
     data object ReadHistory : Work {
@@ -222,6 +238,15 @@ sealed interface News {
     @Serializable
     @SerialName("ask")
     data class Wanted(val what: Ask.What) : News
+
+    // What a device asks the main one for.
+    @Serializable
+    @SerialName("choices")
+    data object Settings : News
+
+    @Serializable
+    @SerialName("keys")
+    data object Keys : News
 }
 
 /** Puts [work] on the list. The same work waiting already is not added twice when [once] is set. */

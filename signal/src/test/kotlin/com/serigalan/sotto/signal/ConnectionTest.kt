@@ -80,6 +80,28 @@ class ConnectionTest {
         assertNull(connection.ours)
     }
 
+    @Test fun whileTheDeviceChangesNothingIsConnected() = runBlocking {
+        val run = launch(Dispatchers.Default) { connection.run() }
+        server()
+        withTimeout(30_000) { connection.line.first { it == Line.ONLINE } }
+        val answer = withTimeout(30_000) {
+            connection.away {
+                assertNull(connection.ours)
+                delay(300)
+                assertTrue(servers.isEmpty())
+                assertEquals(Line.WAITING, connection.line.value)
+                42
+            }
+        }
+        assertEquals(42, answer)
+        server()
+        withTimeout(30_000) { connection.line.first { it == Line.ONLINE } }
+        run.cancel()
+        run.join()
+        // Without a connection there is nothing to hang up.
+        assertEquals(1, withTimeout(30_000) { connection.away { 1 } })
+    }
+
     @Test fun aRemovedDeviceStopsTrying() = runBlocking {
         refuse = DeviceDeregisteredException("gone")
         withTimeout(30_000) { connection.run() }

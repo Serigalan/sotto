@@ -82,6 +82,9 @@ internal class Told(val given: String, val family: String, val about: String, va
     val name: String get() = listOf(given, family).filter { it.isNotBlank() }.joinToString(" ")
 }
 
+/** A device of the account, as the server knows it; only the account can read the [name]. */
+internal class Known(val id: Int, val name: ByteArray?, val seenAt: Long)
+
 /** What the server answered to a request it has no better name for. */
 internal class Raw(val status: Int, val body: ByteArray, val headers: Map<String, String>) {
     val text: String get() = body.decodeToString()
@@ -104,6 +107,9 @@ internal interface Service {
     /** The numbers of the account's other devices. */
     suspend fun ownDevices(): Reply<List<Int>>
 
+    /** All devices of the account, this one included. */
+    suspend fun devices(): Reply<List<Known>>
+
     /** What someone tells about themselves, readable with their profile key. */
     suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told>
 
@@ -117,6 +123,9 @@ internal interface Service {
     suspend fun byNumber(number: String, known: Map<ServiceId.Aci, ProfileKey>): Reply<Pair<ServiceId.Aci?, ServiceId.Pni?>>
     suspend fun byUsername(name: Username): Reply<ServiceId.Aci?>
     suspend fun byUsernameLink(handle: UUID, entropy: ByteArray): Reply<Username?>
+
+    /** Our own profile with all that is in it, or null if there is none. */
+    suspend fun wholeProfile(key: ProfileKey): Reply<Profile?>
 
     /** Changes our own profile, and tells how it is now. */
     suspend fun changeProfile(key: ProfileKey, edit: (Profile) -> Profile): Reply<Profile>

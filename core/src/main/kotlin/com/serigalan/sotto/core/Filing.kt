@@ -232,7 +232,7 @@ const val LOAD_AT_ONCE = 10L * 1024 * 1024
 internal fun SottoDb.addFiles(message: Long, draft: Draft, state: AttachmentState = AttachmentState.OFFERED, from: Int = 0) = draft.files.forEachIndexed { i, file ->
     attachmentQueries.add(
         message, (from + i).toLong(), file.kind, file.contentType, file.name, file.size, file.width, file.height, file.duration,
-        file.remote.array, state, null, null, file.hash?.array,
+        file.remote.array, if (file.gone) AttachmentState.GONE else state, null, file.localKey?.array, file.hash?.array,
     )
 }
 

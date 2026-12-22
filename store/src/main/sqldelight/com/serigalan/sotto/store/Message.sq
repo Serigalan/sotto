@@ -185,7 +185,7 @@ SELECT r.person, r.emoji, r.sent_at, n.name FROM reaction r JOIN called n ON n.p
 
 -- The reactions to the messages of a page at once.
 reactionsIn:
-SELECT message, person, emoji FROM reaction WHERE message IN :messages ORDER BY sent_at;
+SELECT * FROM reaction WHERE message IN :messages ORDER BY sent_at;
 
 expect:
 INSERT OR IGNORE INTO delivery(message, person, state) VALUES (:message, :person, :state);
@@ -234,3 +234,20 @@ WHERE t.body MATCH :query ORDER BY m.sent_at DESC LIMIT :most;
 findShort:
 SELECT id, chat, sent_at FROM (SELECT * FROM message ORDER BY sent_at DESC LIMIT :among)
 WHERE body LIKE '%' || :text || '%' ESCAPE '\' ORDER BY sent_at DESC LIMIT :most;
+
+-- Every message there is, in the order in which they came to this phone.
+allInOrder:
+SELECT id FROM message ORDER BY received_at, id;
+
+allOf:
+SELECT * FROM message WHERE id IN :ids;
+
+revisionsIn:
+SELECT * FROM revision WHERE message IN :messages ORDER BY sent_at;
+
+deliveriesIn:
+SELECT * FROM delivery WHERE message IN :messages;
+
+-- When the poll was sent that was closed at a time.
+pollBefore:
+SELECT sent_at FROM message WHERE chat = :chat AND kind = 'POLL' AND body = :question AND sent_at < :at ORDER BY sent_at DESC LIMIT 1;

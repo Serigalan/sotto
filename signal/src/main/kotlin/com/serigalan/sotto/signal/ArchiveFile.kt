@@ -26,14 +26,15 @@ import org.signal.libsignal.messagebackup.MessageBackupKey
  * The file a history comes in, from another device or as a backup: an IV, then encrypted and zipped entries, each with
  * its length before it, and at the end a code by which any change is noticed.
  */
-internal class ArchiveFile(private val file: File, private val key: MessageBackupKey) {
+internal class ArchiveFile(private val length: Long, private val from: () -> InputStream, private val key: MessageBackupKey) {
+    constructor(file: File, key: MessageBackupKey) : this(file.length(), file::inputStream, key)
 
     /** Reads the whole file once. Nothing of it may be used before this was true. */
     fun isGenuine(): Boolean {
-        val signed = file.length() - MAC
+        val signed = length - MAC
         if (signed < IV) return false
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key.hmacKey, "HmacSHA256")) }
-        file.inputStream().use { from ->
+        from().use { from ->
             val part = ByteArray(PART)
             var left = signed
             while (left > 0) {
@@ -47,10 +48,10 @@ internal class ArchiveFile(private val file: File, private val key: MessageBacku
     }
 
     fun open(): Frames {
-        val raw = file.inputStream()
+        val raw = from()
         val iv = raw.readExactly(IV)
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding").apply { init(Cipher.DECRYPT_MODE, SecretKeySpec(key.aesKey, "AES"), IvParameterSpec(iv)) }
-        val encrypted = BufferedInputStream(Limited(raw, file.length() - IV - MAC), PART)
+        val encrypted = BufferedInputStream(Limited(raw, length - IV - MAC), PART)
         // Zeros fill the file up behind the zipped part; whoever unzips stops before them.
         return Frames(GZIPInputStream(CipherInputStream(encrypted, cipher), PART).source().buffer())
     }
@@ -61,20 +62,7 @@ internal class ArchiveFile(private val file: File, private val key: MessageBacku
 
         fun next(): Frame? = entry()?.let(Frame.ADAPTER::decode)
 
-        private fun entry(): ByteArray? {
-            if (source.exhausted()) return null
-            var length = 0
-            var shift = 0
-            while (true) {
-                val byte = source.readByte().toInt()
-                length = length or ((byte and 127) shl shift)
-                if (byte and 128 == 0) break
-                shift += 7
-                if (shift > 28) throw IOException("entry too long")
-            }
-            if (length < 0) throw IOException("entry too long")
-            return source.readByteArray(length.toLong())
-        }
+        private fun entry(): ByteArray? = if (source.exhausted()) null else source.readByteArray(size(source).toLong())
 
         override fun close() = source.close()
     }
@@ -88,12 +76,27 @@ internal class ArchiveFile(private val file: File, private val key: MessageBacku
         override fun markSupported() = false
     }
 
-    private companion object {
-        const val IV = 16
-        const val MAC = 32
-        const val PART = 64 * 1024
+    companion object {
+        private const val IV = 16
+        private const val MAC = 32
+        private const val PART = 64 * 1024
 
-        fun InputStream.readExactly(count: Int): ByteArray {
+        /** Reads how long the next entry is: seven bits in a byte, the last ones first, and the eighth says that more follow. */
+        fun size(source: BufferedSource): Int {
+            var length = 0
+            var shift = 0
+            while (true) {
+                val byte = source.readByte().toInt()
+                length = length or ((byte and 127) shl shift)
+                if (byte and 128 == 0) break
+                shift += 7
+                if (shift > 28) throw IOException("entry too long")
+            }
+            if (length < 0) throw IOException("entry too long")
+            return length
+        }
+
+        private fun InputStream.readExactly(count: Int): ByteArray {
             val all = ByteArray(count)
             var at = 0
             while (at < count) {

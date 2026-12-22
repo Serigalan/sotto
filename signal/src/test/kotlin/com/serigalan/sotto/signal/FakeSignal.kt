@@ -48,6 +48,9 @@ internal class FakeSignal(private val clock: Clock) {
     class Device(val number: Int, val registration: Int, val deliver: suspend (ByteArray, Long) -> Unit) {
         val keys = ServiceId.Kind.entries.associateWith { Keys() }
 
+        /** As it was given when it was linked; only the account can read it. */
+        var name: ByteArray? = null
+
         /** Those of the account itself. */
         val own get() = keys.getValue(ServiceId.Kind.ACI)
     }
@@ -55,6 +58,7 @@ internal class FakeSignal(private val clock: Clock) {
     class Account(var identity: IdentityKeyPair, val profileKey: ByteArray) {
         val devices = LinkedHashMap<Int, Device>()
         var profile = Profile("", "", "", "", null, null, null, emptyList())
+        var hasProfile = true
         var username: Username? = null
         var usernameLink: Pair<UUID, ByteArray>? = null
 
@@ -69,6 +73,8 @@ internal class FakeSignal(private val clock: Clock) {
     /** Its file servers; they are only started where files are sent. */
     val files by lazy { FakeFiles() }
     val groups by lazy { FakeGroups(clock) }
+    val backups by lazy { FakeBackups(clock, files) }
+    val linking = FakeLinking()
     val rooms = ToyRooms()
     fun now(): java.time.Instant = java.time.Instant.ofEpochMilli(clock.now())
 
@@ -110,7 +116,8 @@ internal class FakeSignal(private val clock: Clock) {
     }
 
     /** The server as one device sees it. */
-    fun seenBy(aci: String, number: Int) = object : Service {
+    fun seenBy(aci: String, which: () -> Int) = object : Service {
+        private val number get() = which()
         private val own get() = accounts.getValue(aci)
 
         override suspend fun bundles(of: ServiceId, device: Int?, access: Access?): Reply<Bundles> {
@@ -238,10 +245,14 @@ internal class FakeSignal(private val clock: Clock) {
 
         override suspend fun uploadPlace(size: Long): Reply<UploadPlace> = Reply.Ok(files.place())
 
+        override suspend fun devices(): Reply<List<Known>> = Reply.Ok(own.devices.values.map { Known(it.number, it.name, clock.now()) })
+        override suspend fun wholeProfile(key: ProfileKey): Reply<Profile?> = Reply.Ok(own.profile.takeIf { own.hasProfile })
         override suspend fun ownDevices(): Reply<List<Int>> = Reply.Ok(own.devices.keys.filter { it != number })
         override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> =
             when {
                 path.startsWith("/v1/certificate/auth/group?") -> Reply.Ok(Raw(200, groups.passes(aci, own.pni).encodeToByteArray(), emptyMap()))
+                path.startsWith("/v1/archives/") -> backups.answer(aci, number, method, path, json)
+                path.startsWith("/v1/devices/") || path.startsWith("/v1/provisioning/") -> linking.answer(own, method, path, json)
                 path == "/v2/calling/relays" -> Reply.Ok(Raw(200, """{"relays":[{"username":"u","password":"p","ttl":60,"urls":["turn:turn.test"],"urlsWithIps":["turn:192.0.2.1"],"hostname":"turn.test"}]}""".encodeToByteArray(), emptyMap()))
                 path == "/v1/call-link/create-auth" -> Reply.Ok(Raw(200, groups.linkTicket(json!!.substringAfter(":\"").substringBefore('"'), aci).encodeToByteArray(), emptyMap()))
                 else -> Reply.No(404)

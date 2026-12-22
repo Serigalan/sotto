@@ -216,7 +216,7 @@ class HistoryTest {
         phone.store.write { this[Account.HISTORY_KEY] = secret.toByteString().kept() }
         val answers = listOf(raw(204), raw(200, """{"cdn":3,"key":"history"}""")).iterator()
         val work = folder.newFolder()
-        val history = History(service(phone, answers), Files(Http("test", OkHttpClient())) { web.url("/").toString().removeSuffix("/") }, phone.store, phone.clock, work)
+        val history = History(service(phone, answers), Files(Http("test", OkHttpClient())) { web.url("/").toString().removeSuffix("/") }, Restorer(phone.store, phone.clock, phone.power), phone.store, phone.clock, work)
         assertTrue("the main device is not done yet", history.run() is Outcome.Rest)
         assertEquals(HistoryStep.Waiting, history.step.value)
         // Half a file fails the check and is loaded again; here from where it ended.
@@ -268,7 +268,7 @@ class HistoryTest {
     @Test fun withoutAnAnswerItGoesOnWithoutAHistory() = runTest {
         val phone = TestPhone.account(this, FakeSignal { TestPhone.START + currentTime })
         phone.store.write { this[Account.HISTORY_KEY] = secret.toByteString().kept() }
-        val history = History(service(phone, listOf(raw(200, """{"error":"CONTINUE_WITHOUT_UPLOAD"}""")).iterator()), Files(Http("test", OkHttpClient())), phone.store, phone.clock, folder.newFolder())
+        val history = History(service(phone, listOf(raw(200, """{"error":"CONTINUE_WITHOUT_UPLOAD"}""")).iterator()), Files(Http("test", OkHttpClient())), Restorer(phone.store, phone.clock, phone.power), phone.store, phone.clock, folder.newFolder())
         assertEquals(Outcome.Done, history.run())
         assertNull(phone.store.read { this[Account.HISTORY_KEY] })
     }

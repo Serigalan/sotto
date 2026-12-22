@@ -146,6 +146,8 @@ class Sending(private val store: Store, private val post: Post, private val uplo
         is News.Called -> CallCopy(news.call, news.aci, news.group, null, video = false, news.outgoing, news.accepted, news.at)
         is News.LinkKept -> callLinkQueries.linkByKey(news.key).executeAsOneOrNull()?.let { CallLinkCopy(Bytes.ofBase64(it.key), it.admin_key?.let(::Bytes)) }
         is News.Wanted -> Ask(news.what)
+        News.Settings -> Choices(readReceipts = this[Choice.READ_RECEIPTS] ?: true, typing = this[Choice.TYPING] ?: true, linkPreviews = null)
+        News.Keys -> this[Account.POOL]?.let { AccountKeys(it, this[Account.MEDIA_KEY]) }
     }
 
     private companion object {

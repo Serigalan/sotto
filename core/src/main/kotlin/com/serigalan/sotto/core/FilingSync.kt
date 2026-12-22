@@ -46,7 +46,16 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
             is VerifiedCopy -> verified(content)
             is CallCopy -> called(content)
             is CallLinkCopy -> keepLink(content)
-            is ContactsCopy, is Ask -> Unit
+            is Ask -> if (db.isMain) filing.todo(
+                when (content.what) {
+                    Ask.What.CONTACTS -> Work.TellContacts
+                    Ask.What.BLOCKED -> Work.Tell(News.Blocked)
+                    Ask.What.CONFIGURATION -> Work.Tell(News.Settings)
+                    Ask.What.KEYS -> Work.Tell(News.Keys)
+                },
+                once = true,
+            )
+            is ContactsCopy -> Unit
         }
     }
 

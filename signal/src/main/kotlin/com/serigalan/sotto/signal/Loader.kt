@@ -71,16 +71,17 @@ internal class Loader(
 
     override suspend fun upload(attachment: Long): Bytes? {
         val row = store.read { attachmentQueries.byId(attachment).executeAsOneOrNull() } ?: return null
-        val file = row.file_?.let(media::file)?.takeIf { it.exists() } ?: return null
-        val place = when (val reply = service.uploadPlace(file.length())) {
-            is Reply.Ok -> reply.value
-            else -> return null
-        }
-        try {
-            if (files.store(place, file) !is Reply.Ok) return null
-        } catch (_: IOException) {
-            return null
-        }
+        val kept = MediaFiles.Kept(row.file_ ?: return null, Bytes(row.file_key!!), Bytes(row.file_hash!!), row.size)
+        return bring(kept, row.content_type)?.copy(
+            fileName = row.name, width = row.width?.toInt(), height = row.height?.toInt(),
+            flags = if (row.kind == AttachmentKind.VOICE) AttachmentPointer.Flags.VOICE_MESSAGE.value else null, audioDurationSeconds = row.duration?.let { it / 1000f },
+        )?.encode()?.let(::Bytes)
+    }
+
+    /** Brings a file from the media folder to Signal, encrypted as it is, and says where others find it and how they open it. */
+    suspend fun bring(kept: MediaFiles.Kept, type: String): AttachmentPointer? {
+        val file = media.file(kept.name).takeIf { it.exists() } ?: return null
+        val place = bring(file) ?: return null
         val digest = withContext(Dispatchers.IO) {
             val sha = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { from ->
@@ -90,11 +91,18 @@ internal class Loader(
             Bytes(sha.digest())
         }
         return AttachmentPointer(
-            cdnKey = place.key, cdnNumber = place.cdn, key = Bytes(row.file_key!!).wire(), digest = digest.wire(), size = row.size.toInt(),
-            contentType = row.content_type, fileName = row.name, uploadTimestamp = clock.now(), width = row.width?.toInt(), height = row.height?.toInt(),
-            flags = if (row.kind == AttachmentKind.VOICE) AttachmentPointer.Flags.VOICE_MESSAGE.value else null,
-            audioDurationSeconds = row.duration?.let { it / 1000f },
-        ).encode().let(::Bytes)
+            cdnKey = place.key, cdnNumber = place.cdn, key = kept.key.wire(), digest = digest.wire(), size = kept.size.toInt(), contentType = type, uploadTimestamp = clock.now(),
+        )
+    }
+
+    /** Brings any file to Signal; null when it did not get there. */
+    suspend fun bring(file: File): UploadPlace? {
+        val place = service.uploadPlace(file.length()).orNull() ?: return null
+        return try {
+            if (files.store(place, file) is Reply.Ok) place else null
+        } catch (_: IOException) {
+            null
+        }
     }
 
     private companion object {

@@ -61,6 +61,17 @@ DELETE FROM attachment WHERE message = :message AND content_type = 'text/x-signa
 setState:
 UPDATE attachment SET state = :state WHERE id = :id;
 
+-- With what a file can be opened that lies beside a backup.
+setLocal:
+UPDATE attachment SET file_key = :file_key, file_hash = COALESCE(:file_hash, file_hash) WHERE id = :id;
+
+-- Files that are not here, but may lie beside the backup that was read last.
+besideBackup:
+SELECT id, size, file_key, file_hash FROM attachment WHERE state != 'HERE' AND file_key IS NOT NULL AND file_hash IS NOT NULL;
+
+forgetLocal:
+UPDATE attachment SET file_key = NULL WHERE state != 'HERE';
+
 setFile:
 UPDATE attachment SET state = 'HERE', file = :file, file_key = :file_key, file_hash = :file_hash, size = :size WHERE id = :id;
 

@@ -4,6 +4,7 @@ package com.serigalan.sotto
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -92,7 +93,8 @@ class PeopleTest : WholeApp() {
         tap("Nur Admins senden")
         until { read { grpQueries.byId("new").executeAsOne().only_admins_write } }
         tap("Gruppen-Link")
-        rule.waitForIdle()
+        // The page has the name of the switch on it.
+        rule.waitUntilNodeCount(hasText("Gruppen-Link"), 2, LONG)
         rule.onAllNodesWithText("Gruppen-Link")[1].performClick()
         waitFor("Admin-Genehmigung")
         tap("Admin-Genehmigung")

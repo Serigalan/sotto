@@ -27,7 +27,7 @@ import org.whispersystems.signalservice.internal.storage.protos.GroupV2Record
  */
 internal object StorageRecords {
     /** What names a link to a username: 32 bytes that open it, and 16 under which the server keeps it. */
-    private const val LINK = 48
+    const val LINK = 48
 
     private fun name(vararg parts: String?) = parts.filter { !it.isNullOrBlank() }.joinToString(" ").ifEmpty { null }
 

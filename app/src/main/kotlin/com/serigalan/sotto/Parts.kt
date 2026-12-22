@@ -90,7 +90,7 @@ open class Parts(val app: App, val store: Store) {
 
     /** What carries the voices; a test has nothing to say. */
     protected open fun callEngine(report: (Heard) -> Unit): CallEngine =
-        store.db.run { this[Account.ACI]!! to this[Account.DEVICE]!!.toInt() }.let { (self, device) -> RingRtc(app, self, device, report) }
+        RingRtc(app, store.db[Account.ACI]!!, { store.db[Account.DEVICE]!!.toInt() }, report)
 
     val sound: CallAudio = CallAudio(app) { calling.hangUp() }
     val ringing = CallAlerts(app, this)

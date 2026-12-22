@@ -63,6 +63,10 @@ data class Attached(
     val remote: Bytes,
     /** What the file itself comes to, where that is known beforehand. */
     val hash: Bytes? = null,
+    /** With what it can be opened where it lies beside a backup. */
+    val localKey: Bytes? = null,
+    /** Nobody has it any more. */
+    val gone: Boolean = false,
 )
 
 data class Written(override val group: GroupRef?, val draft: Draft) : ChatContent

@@ -2,6 +2,7 @@
 package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Bytes
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Key
 import com.serigalan.sotto.core.KnownLink
@@ -132,7 +133,10 @@ internal class AccountStorage(private val service: Service, private val http: Ht
         for (record in all.records.values) record.contact?.let { adopt(StorageRecords.contact(it)) }
         for (record in all.records.values) record.groupV2?.let(StorageRecords::group)?.let { adopt(it, now) }
         for (record in all.records.values) record.callLink?.takeIf { it.rootKey.size > 0 }?.let { adopt(KnownLink(it.rootKey.kept(), it.adminPasskey.takeIf { key -> key.size > 0 }?.kept(), it.deletedAtTimestampMs), now) }
-        all.records.values.firstNotNullOfOrNull { it.account }?.let { adopt(StorageRecords.account(it)) }
+        all.records.values.firstNotNullOfOrNull { it.account }?.let {
+            adopt(StorageRecords.account(it))
+            this[RECORD] = Bytes(it.encode())
+        }
         this[VERSION] = all.manifest.version
     }
 
@@ -181,6 +185,9 @@ internal class AccountStorage(private val service: Service, private val http: Ht
 
     companion object {
         val VERSION = Key.number("signal.storage.version")
+
+        /** What the account last said about itself, with all that only other apps have a use for; a backup is to hold it as well. */
+        val RECORD = Key.bytes("signal.storage.account")
         val PROTOBUF = "application/x-protobuf".toMediaType()
         private val JSON = Json { ignoreUnknownKeys = true }
         private const val AT_ONCE = 1000

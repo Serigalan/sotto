@@ -42,6 +42,9 @@ SELECT * FROM chat WHERE person = :person;
 byGroup:
 SELECT * FROM chat WHERE grp = :grp;
 
+all:
+SELECT * FROM chat ORDER BY id;
+
 add:
 INSERT INTO chat(person, grp) VALUES (:person, :grp);
 
