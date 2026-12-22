@@ -113,7 +113,8 @@ internal class ArchiveMessages(private val db: SottoDb, private val now: Long, p
             Other.STICKER, Other.PAYMENT, Other.GIFT, Other.NEWER -> null
             null -> if (text == null && files.isEmpty()) null else bare.copy(
                 standardMessage = StandardMessage(
-                    quote = details.quote?.let(::quote), text = text, attachments = files.map(::file), longText = long?.let(::pointer), reactions = reactions,
+                    // A quote of something that has no words here, such as a sticker, is no quote to others.
+                    quote = details.quote?.takeIf { it.text.isNotEmpty() || it.file != null }?.let(::quote), text = text, attachments = files.map(::file), longText = long?.let(::pointer), reactions = reactions,
                     linkPreview = listOfNotNull(details.link?.let { LinkPreview(it.url, it.title, description = it.about) }),
                 ),
             )

@@ -158,12 +158,13 @@ fun KeysTroubleScreen(catchers: List<String>, onBack: () -> Unit, onSettings: ()
     }) {
         PagedList(rememberPagedState()) {
             PageText(AnnotatedString(stringResource(R.string.keys_trouble_text)), KitType.BodySmall)
-            if (catchers.isEmpty()) PageText(AnnotatedString(stringResource(R.string.keys_no_catchers)), KitType.BodySmall)
-            else {
-                PageText(AnnotatedString(stringResource(R.string.keys_catchers, catchers.joinToString())), KitType.LabelSmall)
+            if (catchers.isEmpty()) {
+                PageText(AnnotatedString(stringResource(R.string.keys_no_catchers)), KitType.BodySmall)
+                PageText(AnnotatedString(stringResource(R.string.keys_in_use)), KitType.BodySmall)
+            } else {
+                PageText(AnnotatedString(stringResource(R.string.keys_catchers, catchers.joinToString())), KitType.BodySmall)
                 PageText(AnnotatedString(stringResource(R.string.keys_catchers_fix)), KitType.BodySmall)
             }
-            PageText(AnnotatedString(stringResource(R.string.keys_in_use)), KitType.BodySmall)
         }
     }
 }

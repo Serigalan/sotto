@@ -154,12 +154,13 @@ class PeopleTest : WholeApp() {
     }
 
     @Test fun aGroupLinkLeadsIntoTheGroup() {
+        fun SottoDb.chat() = chatQueries.byPerson(personQueries.byAci(TestApp.ADA).executeAsOne().id).executeAsOne().id
+        waitFor("Ada Lovelace")
+        write { messageQueries.setBody("https://signal.group/#chor", messageQueries.newest(chat(), 1).executeAsOne().id) }
         tap("Ada Lovelace")
-        waitFor("Um zehn am Tor?")
-        write {
-            val chat = chatQueries.byPerson(personQueries.byAci(TestApp.ADA).executeAsOne().id).executeAsOne().id
-            messageQueries.setBody("https://signal.group/#chor", messageQueries.newest(chat, 1).executeAsOne().id)
-        }
+        waitFor("signal.group/#chor")
+        // Once it counts as read the page is drawn anew, and a tap in that very moment would be lost.
+        until { read { messageQueries.firstUnread(chat()).executeAsOneOrNull() == null } }
         tap("signal.group/#chor")
         waitFor("Wir singen dienstags.")
         shot("j3-join")

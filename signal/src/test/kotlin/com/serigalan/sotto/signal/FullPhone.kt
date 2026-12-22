@@ -126,6 +126,7 @@ internal class FullPhone(private val db: SottoDb, private val media: MediaFiles,
         val gone = written(chat, ada, "") { it.with(Draft(files = listOf(offered(AttachmentKind.FILE, "application/pdf", "Rechnung.pdf", 5000)))) }
         attachmentQueries.setState(AttachmentState.GONE, attachmentQueries.of(gone).executeAsList()[0].id)
         written(chat, ada, "zum Foto") { it.with(quote = Quote(self, asked + 1, file = AttachmentKind.VOICE)) }
+        written(chat, ada, "zu etwas, das man nicht zitieren kann") { it.with(quote = Quote(ada, asked + 2)) }
         written(chat, ada, "https://example.org/a") { it.with(Draft("https://example.org/a", link = LinkPreview("https://example.org/a", "Ein Titel", "Worum es geht"))) }
         written(chat, ada, "") { it.with(Draft(cards = listOf(ContactCard("Emmy Noether", listOf("+4930123456", "0151 23456"))))) }
         written(chat, ada, "") { it.with(Draft(files = listOf(offered(AttachmentKind.PHOTO, "image/jpeg", null, 800)), viewOnce = true)) }
@@ -179,6 +180,8 @@ internal class FullPhone(private val db: SottoDb, private val media: MediaFiles,
         for (event in news) next().let { addEvent(chat, (event as? Event.Group)?.by ?: ada, event, it, it) }
         written(chat, ada, "Hallo ￼, liest du mit?") { it.with(Draft("Hallo ￼, liest du mit?", mentions = listOf(Named(6, 1, this@FullPhone.grace)))) }
         written(chat, self, "An alle") { it.with(reached = listOf(Past.Reached(ada, MessageState.READ, it.sentAt + 9, true), Past.Reached(grace, MessageState.DELIVERED, it.sentAt + 8, true))) }
+        // From another device of ours that did not say whom it reached.
+        written(chat, self, "Wer weiß an wen") { it.with(reached = emptyList()) }
         val poll = written(chat, grace, "Was lesen wir?") {
             it.with(Draft("Was lesen wir?", poll = Poll(listOf("Emma", "Middlemarch", "Stolz und Vorurteil"), several = true, ended = true)), votes = listOf(Past.Vote(self, listOf(0), 1), Past.Vote(ada, listOf(0, 2), 3)))
         }
@@ -220,7 +223,7 @@ internal class FullPhone(private val db: SottoDb, private val media: MediaFiles,
                             is Event.Group -> "${e.what} ${if (e.what in setOf(GroupNews.JOINED, GroupNews.LEFT, GroupNews.ASKED)) "" else name(e.by)} ${e.people.map(::name)} ${e.text}"
                             else -> e?.toString()
                         }
-                        val quote = d.quote?.let { "${name(it.author)} ${it.sentAt} ${it.text} ${it.mentions.map { m -> name(m.person) }} ${it.file} ${it.poll}" }
+                        val quote = d.quote?.takeIf { it.text.isNotEmpty() || it.file != null }?.let { "${name(it.author)} ${it.sentAt} ${it.text} ${it.mentions.map { m -> name(m.person) }} ${it.file} ${it.poll}" }
                         appendLine("    ${d.styles} ${d.mentions.map { "${it.start} ${it.length} ${name(it.person)}" }} quote=$quote ${d.link} ${d.cards} ${d.poll} ${d.other} event=$event")
                         for (f in attachmentQueries.of(m.id).executeAsList()) appendLine("    file ${f.kind} ${f.content_type} ${f.name} ${f.size.takeIf { f.state != AttachmentState.GONE }} ${f.width}x${f.height} ${f.duration} ${f.state} ${f.file_hash?.contentHashCode()}")
                         for (r in messageQueries.reactions(m.id).executeAsList()) appendLine("    ${r.emoji} ${name(r.person)} ${r.sent_at}")

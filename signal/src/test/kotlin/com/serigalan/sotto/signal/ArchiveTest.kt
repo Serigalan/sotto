@@ -56,4 +56,23 @@ class ArchiveTest {
         fun String.withoutFiles() = replace(" HERE ", " OFFERED ")
         assertEquals(phone.store.read { FullPhone.picture(this) }.withoutFiles(), other.store.read { FullPhone.picture(this) })
     }
+
+    @Test fun whoeverHasSomethingWrongAboutThemIsNotLost() = runTest {
+        val phone = TestPhone.account(this, FakeSignal { TestPhone.START + currentTime })
+        phone.store.write {
+            FullPhone(this, phone.media, phone.clock.now()).fill()
+            val ada = personQueries.familiar().executeAsList().first { personQueries.byId(it).executeAsOne().username == "ada.42" }
+            personQueries.setUsername("not a username", ada)
+            // A reaction without a sign is nothing Signal would take.
+            val message = messageQueries.allInOrder().executeAsList().map { messageQueries.byId(it).executeAsOne() }.first { it.body == "Ja, gern" }
+            messageQueries.react(message.id, ada, "", 1)
+        }
+        val (file, written) = write(phone, ArchiveFor.FOLDER)
+        assertEquals(2, written.refused)
+        assertEquals("Ja, gern", ArchiveFile(file, key(phone.aci)).open().use { frames -> generateSequence { frames.next() }.mapNotNull { it.chatItem?.standardMessage?.text?.body }.first { it.startsWith("Ja") } })
+        val names = ArchiveFile(file, key(phone.aci)).open().use { frames -> generateSequence { frames.next() }.mapNotNull { it.recipient?.contact }.toList() }
+        assertEquals("Ada Lovelace", names.single { it.systemGivenName == "Ada Lovelace" }.systemGivenName)
+        MessageBackup.validate(key(phone.aci), MessageBackup.Purpose.REMOTE_BACKUP, { file.inputStream() }, file.length())
+        assertTrue(written.messages > 50)
+    }
 }

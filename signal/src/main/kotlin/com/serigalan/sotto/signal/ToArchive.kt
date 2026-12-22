@@ -27,6 +27,7 @@ import org.signal.archive.proto.Group
 import org.signal.archive.proto.Recipient
 import org.signal.archive.proto.ReleaseNotes
 import org.signal.archive.proto.Self
+import org.signal.archive.proto.StandardMessage
 import org.signal.libsignal.messagebackup.MessageBackup
 import org.whispersystems.signalservice.internal.storage.protos.AccountRecord
 import org.whispersystems.signalservice.internal.storage.protos.OptionalBool
@@ -213,5 +214,17 @@ internal class ToArchive(private val db: SottoDb, private val now: Long, private
     /** A page of messages, in this order. */
     fun messages(ids: List<Long>) {
         for ((chat, item) in messages.items(ids)) if (chat in chats) out += Frame(chatItem = item)
+    }
+
+    companion object {
+        /** The same entry with no more than what it is about, or null if there is nothing left to leave out. */
+        fun simpler(frame: Frame): Frame? {
+            val said = frame.chatItem?.standardMessage
+            if (said != null) return Frame(chatItem = frame.chatItem!!.copy(standardMessage = StandardMessage(text = said.text?.copy(bodyRanges = emptyList()), attachments = said.attachments), revisions = emptyList())).takeIf { it != frame }
+            val recipient = frame.recipient ?: return null
+            val contact = recipient.contact?.run { Contact(aci = aci, pni = if (aci == null) pni else null, blocked = blocked, profileSharing = profileSharing, registered = Contact.Registered(), profileGivenName = profileGivenName, systemGivenName = systemGivenName) }
+            val group = recipient.group?.run { copy(snapshot = snapshot?.run { Group.GroupSnapshot(title = title, version = version, accessControl = accessControl, members = members) }) }
+            return Frame(recipient = recipient.copy(contact = contact, group = group)).takeIf { (contact != null || group != null) && it != frame }
+        }
     }
 }

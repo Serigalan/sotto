@@ -93,7 +93,8 @@ internal class ArchiveWriter(private val out: OutputStream, key: MessageBackupKe
         if (inMessages) written += length
     }
 
-    override fun close() {
+    /** Also closes what it was written to, and that even if there was no room for the rest. */
+    override fun close() = out.use {
         longest = maxOf(longest, part)
         zipped.finish()
         val zeros = ByteArray(64 * 1024)
@@ -105,6 +106,5 @@ internal class ArchiveWriter(private val out: OutputStream, key: MessageBackupKe
         }
         encrypted.close()
         out.write(mac.doFinal())
-        out.close()
     }
 }

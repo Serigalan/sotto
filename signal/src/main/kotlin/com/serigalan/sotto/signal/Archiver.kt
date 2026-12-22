@@ -15,6 +15,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.signal.archive.proto.BackupInfo
+import org.signal.archive.proto.Frame
 import org.signal.libsignal.messagebackup.MessageBackupKey
 import org.signal.libsignal.messagebackup.OnlineBackupValidator
 import org.signal.libsignal.messagebackup.ValidationError
@@ -42,14 +43,17 @@ internal class Archiver(private val store: Store, private val power: Power, priv
                 suspend fun step(read: SottoDb.() -> Unit) = power.awake {
                     store.read(read)
                     for (frame in entries.taken()) {
-                        val bytes = frame.encode()
-                        try {
-                            check.addFrame(bytes)
-                        } catch (e: ValidationError) {
-                            if (frame.account != null) throw e
-                            refused++
-                            continue
-                        }
+                        // What is wrong may only be a detail, and with someone who is left out all they wrote would be missing as well.
+                        val bytes = generateSequence(frame, ToArchive::simpler).map(Frame::encode).firstOrNull { bytes ->
+                            try {
+                                check.addFrame(bytes)
+                                true
+                            } catch (e: ValidationError) {
+                                if (frame.account != null) throw e
+                                refused++
+                                false
+                            }
+                        } ?: continue
                         writer.write(bytes, frame.chatItem != null)
                         if (frame.chatItem != null) messages++
                     }
