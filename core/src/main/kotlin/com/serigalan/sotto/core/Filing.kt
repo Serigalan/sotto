@@ -104,12 +104,13 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
             chat = said.chat, author = said.author, outgoing = copy != null, sent_at = said.sentAt, received_at = now,
             kind = if (draft.poll != null) MessageKind.POLL else MessageKind.TEXT,
             state = if (copy != null) MessageState.SENT else MessageState.RECEIVED,
-            body = draft.text, details = details(draft), unread = copy == null, timer = draft.timer,
+            body = draft.text, details = db.detailsOf(draft), unread = copy == null, timer = draft.timer,
             expires_at = if (timerSince != null && draft.timer > 0) timerSince + draft.timer * 1000 else null,
             viewed = if (draft.viewOnce) 0 else null,
         )
         val id = db.lastMessage()
-        addFiles(id, draft)
+        db.addFiles(id, draft)
+        for (file in db.attachmentQueries.of(id).executeAsList()) if (file.size <= LOAD_AT_ONCE) todo(Work.LoadFile(file.id))
         if (copy != null) for ((aci, sealed) in copy.reached) {
             val person = db.person(aci)
             messages.expect(id, person, MessageState.WAITING)
@@ -131,22 +132,6 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         if (seen.isNotEmpty()) after.tell { it.readElsewhere(chat) }
     }
 
-    private fun addFiles(message: Long, draft: Draft) = draft.files.forEachIndexed { i, file ->
-        db.attachmentQueries.add(
-            message, i.toLong(), file.kind, file.contentType, file.name, file.size, file.width, file.height, file.duration,
-            file.remote.array, AttachmentState.OFFERED, null, null, null,
-        )
-        if (file.size <= LOAD_AT_ONCE) todo(Work.LoadFile(db.attachmentQueries.lastId().executeAsOne()))
-    }
-
-    private fun mentions(named: List<Named>) = named.map { Mention(it.start, it.length, db.person(it.aci)) }
-
-    private fun details(draft: Draft) = Details(
-        styles = draft.styles, mentions = mentions(draft.mentions),
-        quote = draft.quote?.let { Quote(db.person(it.author), it.sentAt, it.text, mentions(it.mentions), it.file, it.poll) },
-        link = draft.link, cards = draft.cards, poll = draft.poll, other = draft.other,
-    )
-
     private fun edit(said: Said, content: Edited) {
         val target = messages.named(said.author, content.target).executeAsOneOrNull()?.takeIf { it.chat == said.chat } ?: return
         if (target.kind != MessageKind.TEXT) return
@@ -154,7 +139,7 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         val latest = messages.lastRevision(target.id).executeAsOne().MAX ?: target.sent_at
         messages.addRevision(target.id, said.sentAt)
         if (said.sentAt < latest) return
-        val new = details(content.draft)
+        val new = db.detailsOf(content.draft)
         messages.setText(content.draft.text, new.copy(quote = target.details.quote), said.sentAt, target.id)
     }
 
@@ -232,6 +217,24 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         /** Larger files are loaded when they are tapped. */
         const val LOAD_AT_ONCE = 10L * 1024 * 1024
     }
+}
+
+/** Keeps what is known of the files of a message; they are loaded later. */
+internal fun SottoDb.addFiles(message: Long, draft: Draft, state: AttachmentState = AttachmentState.OFFERED) = draft.files.forEachIndexed { i, file ->
+    attachmentQueries.add(
+        message, i.toLong(), file.kind, file.contentType, file.name, file.size, file.width, file.height, file.duration,
+        file.remote.array, state, null, null, file.hash?.array,
+    )
+}
+
+/** What a message says besides its text, with the people in it as rows of the database. */
+internal fun SottoDb.detailsOf(draft: Draft): Details {
+    fun mentions(named: List<Named>) = named.map { Mention(it.start, it.length, person(it.aci)) }
+    return Details(
+        styles = draft.styles, mentions = mentions(draft.mentions),
+        quote = draft.quote?.let { Quote(person(it.author), it.sentAt, it.text, mentions(it.mentions), it.file, it.poll) },
+        link = draft.link, cards = draft.cards, poll = draft.poll, other = draft.other,
+    )
 }
 
 /** Works out the state of a message of ours from how it fared with each recipient. */

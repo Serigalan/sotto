@@ -18,4 +18,7 @@
     <string name="link_outdated">Dein Konto braucht etwas, das diese Version von Sotto noch nicht kann.</string>
     <string name="link_other">Signal hat dieses Telefon nicht angenommen.</string>
     <string name="device_name">Sotto auf Kompakt</string>
+    <string name="history_waiting">Warte auf den Verlauf…</string>
+    <string name="history_loading">Verlauf wird geladen… %1$d %%</string>
+    <string name="history_reading">Verlauf wird gelesen… %1$d</string>
 </resources>

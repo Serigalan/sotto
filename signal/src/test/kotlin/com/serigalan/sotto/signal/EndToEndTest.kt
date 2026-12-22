@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.signal
 
+import com.serigalan.sotto.core.Choice
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Inbox
+import com.serigalan.sotto.core.set
 import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.KeyKind
 import com.serigalan.sotto.model.MessageState
@@ -58,6 +60,29 @@ class EndToEndTest {
         ada.engine.chatting.write(toBen, "Schön")
         runCurrent()
         assertTrue(server.sealed > before)
+    }
+
+    @Test fun theOtherOneSeesThatSomethingIsBeingWritten() = runTest {
+        val server = server()
+        val ada = TestPhone.account(this, server)
+        val ben = TestPhone.account(this, server)
+        val toBen = ada.chat(ben)
+        ben.chat(ada)
+        ada.store.write { personQueries.setKnown(true, personQueries.byAci(ben.aci).executeAsOne().id) }
+        ada.engine.typist.writes(toBen)
+        advanceTimeBy(2_000)
+        // Not with every letter, but again after a while.
+        ada.engine.typist.writes(toBen)
+        advanceTimeBy(9_000)
+        ada.engine.typist.writes(toBen)
+        ada.engine.typist.rests(toBen)
+        runCurrent()
+        assertEquals(listOf("writes", "writes", "rests"), ben.told)
+        // Whoever does not want that says nothing.
+        ada.store.write { this[Choice.TYPING] = false }
+        ada.engine.typist.writes(toBen)
+        runCurrent()
+        assertEquals(3, ben.told.size)
     }
 
     @Test fun aSecondDeviceGetsEverythingFromThenOn() = runTest {

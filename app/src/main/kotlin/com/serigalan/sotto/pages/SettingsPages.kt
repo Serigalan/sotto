@@ -57,6 +57,7 @@ class SettingsPage(parts: Parts) : Page(parts) {
         onBack = { nav.back() },
         onAccount = { nav.open(AccountPage(parts)) },
         onPrivacy = { nav.open(PrivacyPage(parts)) },
+        onNotifications = { nav.open(NotificationsPage(parts)) },
         onChats = { nav.open(ChatSettingsPage(parts)) },
         onAbout = { nav.open(AboutPage(parts)) },
     )

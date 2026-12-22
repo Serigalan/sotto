@@ -3,6 +3,7 @@ package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.Linking
 import com.serigalan.sotto.core.Opener
@@ -14,6 +15,7 @@ import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.store.Store
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeoutOrNull
@@ -27,8 +29,12 @@ import org.signal.libsignal.net.ChatConnectionListener
 import org.signal.libsignal.net.Network
 import org.signal.libsignal.net.UnauthenticatedChatConnection
 
-/** Signal, as the rest of the app sees it: this module put together, for its real servers. */
-class Signal(private val store: Store, clock: Clock, power: Power, version: String) {
+/**
+ * Signal, as the rest of the app sees it: this module put together, for its real servers.
+ *
+ * @param folder for files that are only needed for a while.
+ */
+class Signal(private val store: Store, clock: Clock, power: Power, version: String, folder: File) {
     private val network by lazy { Network(Network.Environment.PRODUCTION, Servers.userAgent(version), emptyMap(), Network.BuildVariant.PRODUCTION) }
     private val dialer = object : Dialer {
         override suspend fun asOurselves(listener: ChatConnectionListener): AuthenticatedChatConnection {
@@ -52,11 +58,14 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
     private val profiles = Profiles(service, store, clock)
     private val storage = AccountStorage(service, http, store, clock)
     private val groups = GroupServer(service, http, store, clock)
+    private val old = History(service, Files(http), store, clock, folder)
 
     val line: StateFlow<Line> get() = connection.line
 
     /** When Signal last gave a sign of life. */
     val heard: StateFlow<Long> get() = connection.heard
+    /** How far taking over the messages of the main device is; null when there is nothing to take over. */
+    val history: StateFlow<HistoryStep?> get() = old.step
     val opener: Opener = EnvelopeOpener(clock, CertificateValidator(Servers.senderRoots))
     val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock)
     val uploads = Uploads { null }
@@ -102,6 +111,7 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
         is Work.ReadProfile -> outcome(profiles.read(work.person))
         Work.ReadStorage -> outcome(storage.read()).also { profiles.refresh() }
         is Work.ReadGroup -> outcome(groups.read(work.group, work.by))
+        Work.ReadHistory -> old.run()
         else -> Outcome.Done
     }
 

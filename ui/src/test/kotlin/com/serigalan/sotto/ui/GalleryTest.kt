@@ -91,6 +91,18 @@ class GalleryTest : ScreenTest() {
         shot("56-members") { MembersScreen(people, {}, {}) }
     }
 
+    @Test fun notifications() {
+        val calls = NotifyUi(sound = SoundUi("Klingelton 3", "content://3"), strength = Strength.STRONG, pattern = Pattern.TRIPLE, shown = Shown.NAME)
+        val all = mapOf(NotifyKind.MESSAGES to NotifyUi(strength = Strength.LIGHT), NotifyKind.GROUP_MESSAGES to NotifyUi(on = false), NotifyKind.CALLS to calls, NotifyKind.GROUP_CALLS to NotifyUi(shown = Shown.NOTHING))
+        shot("60-notifications") { NotificationsScreen(all, {}, {}) }
+        shot("61-notify") { NotifyScreen(NotifyKind.MESSAGES, all.getValue(NotifyKind.MESSAGES), {}, {}, {}, {}, {}) }
+        shot("61-notify-off") { NotifyScreen(NotifyKind.GROUP_MESSAGES, all.getValue(NotifyKind.GROUP_MESSAGES), {}, {}, {}, {}, {}) }
+        shot("62-sound") { SoundScreen(NotifyKind.CALLS, calls.sound, (1..12).map { SoundUi("Klingelton $it", "content://$it") }, {}, {}) }
+        shot("63-vibration") { VibrationScreen(NotifyKind.CALLS, calls, {}, {}, {}) }
+        shot("64-strength") { StrengthScreen(Strength.STRONG, {}, {}) }
+        shot("65-shown") { ShownScreen(NotifyKind.MESSAGES, Shown.NAME, {}, {}) }
+    }
+
     @Test fun linking() {
         shot("30-welcome") { WelcomeScreen(false) {} }
         shot("30-welcome-signed-out") { WelcomeScreen(true) {} }
@@ -100,7 +112,7 @@ class GalleryTest : ScreenTest() {
     }
 
     @Test fun settings() {
-        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}) }
+        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}) }
         shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", null, false, "Verbunden"), {}, {}, {}) }
         shot("42-connection") { ConnectionScreen(ConnectionUi("Verbunden", "09:41", "2", false), {}, {}, {}) }
         shot("43-log") { LogScreen(listOf(FactUi("09:41", "Verbunden"), FactUi("09:40", "Netz gewechselt")), {}, {}) }

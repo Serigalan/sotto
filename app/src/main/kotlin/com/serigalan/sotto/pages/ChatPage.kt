@@ -30,7 +30,9 @@ import com.serigalan.sotto.words.conversation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -75,6 +77,13 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
     init {
         // Kept while it is written, so that it is not lost when the app ends.
         scope.launch { snapshotFlow { composer.text to composer.about }.drop(1).debounce(1_500).collect { keepDraft() } }
+        scope.launch {
+            snapshotFlow { composer.text }.drop(1).collectLatest { text ->
+                if (text.isNotEmpty()) parts.engine.typist.writes(chat)
+                delay(3_000)
+                parts.engine.typist.rests(chat)
+            }
+        }
     }
 
     override suspend fun ready() {
@@ -139,6 +148,7 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         composer.set("")
         composer.about = null
         parts.app.scope.launch {
+            parts.engine.typist.rests(chat, sent = true)
             val (body, mentions) = marked(text, named)
             val details = Details(mentions = mentions)
             when (about) {

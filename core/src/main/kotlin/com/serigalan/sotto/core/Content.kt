@@ -61,6 +61,8 @@ data class Attached(
     val height: Long? = null,
     val duration: Long? = null,
     val remote: Bytes,
+    /** What the file itself comes to, where that is known beforehand. */
+    val hash: Bytes? = null,
 )
 
 data class Written(override val group: GroupRef?, val draft: Draft) : ChatContent

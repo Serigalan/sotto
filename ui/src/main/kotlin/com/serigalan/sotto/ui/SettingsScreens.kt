@@ -15,11 +15,12 @@ import com.serigalan.kompakt.kit.rememberPagedState
 
 /** The settings; each row leads to a page of its own. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onPrivacy: () -> Unit, onChats: () -> Unit, onAbout: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onPrivacy: () -> Unit, onNotifications: () -> Unit, onChats: () -> Unit, onAbout: () -> Unit) {
     Screen(stringResource(R.string.settings), onBack) {
         Menu {
             page(R.string.account, onClick = onAccount)
             page(R.string.privacy, onClick = onPrivacy)
+            page(R.string.notifications, onClick = onNotifications)
             page(R.string.chats, onClick = onChats)
             page(R.string.about, onClick = onAbout)
         }

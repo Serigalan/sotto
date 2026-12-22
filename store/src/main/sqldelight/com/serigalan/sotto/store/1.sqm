@@ -1,0 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What is unread in a chat is also asked for in the order in which it was sent.
+DROP INDEX message_unread;
+CREATE INDEX message_unread ON message(chat, sent_at) WHERE unread = 1;

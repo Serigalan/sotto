@@ -27,7 +27,7 @@ CREATE TABLE message (
 );
 CREATE INDEX message_chat ON message(chat, sent_at);
 CREATE INDEX message_name ON message(sent_at, author);
-CREATE INDEX message_unread ON message(chat) WHERE unread = 1;
+CREATE INDEX message_unread ON message(chat, sent_at) WHERE unread = 1;
 CREATE INDEX message_expiry ON message(expires_at) WHERE expires_at IS NOT NULL;
 
 -- Every edit has a time of its own, and others may refer to the message by any of them.
@@ -101,6 +101,9 @@ named:
 SELECT m.* FROM message m
 WHERE m.author = :author AND (m.sent_at = :at OR m.id IN (SELECT r.message FROM revision r WHERE r.sent_at = :at))
 LIMIT 1;
+
+eventAt:
+SELECT COUNT(*) FROM message WHERE chat = :chat AND sent_at = :at AND kind = 'EVENT';
 
 -- The newest messages of a chat, newest first.
 newest:

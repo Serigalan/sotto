@@ -24,6 +24,7 @@ class Engine(
     val jobs = Jobs(store, clock, power, online) { work, _ -> work(work) }
     val inbox = Inbox(store, opener, clock, notices, jobs::nudge)
     val chatting = Chatting(store, clock, times, notices, jobs::nudge)
+    val typist = Typist(store, post, clock, times)
     private val expiry = Expiry(store, clock, power, notices)
 
     /** Runs until it is cancelled. */

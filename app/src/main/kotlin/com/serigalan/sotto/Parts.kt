@@ -4,6 +4,7 @@ package com.serigalan.sotto
 import android.app.ActivityManager
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Engine
+import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Key
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.Work
@@ -23,17 +24,20 @@ import com.serigalan.sotto.words.ChatLines
 import com.serigalan.sotto.words.Words
 import com.serigalan.sotto.words.chatLines
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -43,14 +47,14 @@ import kotlinx.coroutines.launch
 class Parts(val app: App, val store: Store) {
     private val scope = app.scope
     val words = app.words
-    val signal = Signal(store, app.clock, app.power, BuildConfig.VERSION_NAME)
-    val notifier = Notifier(app, store, words, scope)
-    private val online = signal.line.map { it == Line.ONLINE }.stateIn(scope, SharingStarted.Eagerly, false)
-    val engine = Engine(store, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier, signal::work)
-    val nav = Nav(this)
 
     /** What the user chose; there from the first moment on. */
     val choices: StateFlow<Choices> = store.live(Table.SETTING) { Choices.of(this) }.stateIn(scope, SharingStarted.Eagerly, Choices.of(store.db))
+    val notifier = Notifier(app, store, words, scope) { choices.value.alert(it) }
+    val signal = Signal(store, app.clock, app.power, BuildConfig.VERSION_NAME, File(app.cacheDir, "signal"))
+    private val online = signal.line.map { it == Line.ONLINE }.stateIn(scope, SharingStarted.Eagerly, false)
+    val engine = Engine(store, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier, signal::work)
+    val nav = Nav(this)
 
     private val days = flow {
         while (true) {
@@ -66,6 +70,8 @@ class Parts(val app: App, val store: Store) {
     fun <T> live(vararg tables: Table, block: SottoDb.(Words) -> T): Flow<T> = spokenAnew.flatMapLatest { store.live(*tables) { block(words) } }
 
     val chatLines: Flow<ChatLines> = live(Table.CHAT, Table.MESSAGE, Table.PERSON, Table.GRP, Table.ATTACHMENT, Table.SETTING) { chatLines(it) }
+        // While a history is read the list changes all the time; it is enough to see it grow now and then.
+        .conflate().onEach { if (signal.history.value is HistoryStep.Reading) delay(SELDOM) }
 
     /** Whether the connection has been away for a while. Short gaps are not told: every word redraws the display. */
     val away: Flow<Boolean> = signal.line.map { it == Line.CONNECTING || it == Line.WAITING }.distinctUntilChanged().transformLatest { away ->
@@ -153,6 +159,7 @@ class Parts(val app: App, val store: Store) {
     private companion object {
         const val OFTEN = 6 * 3_600_000L
         const val PATIENCE = 4_000L
+        const val SELDOM = 5_000L
         val LOOKED_AFTER = Key.number("app.looked.after")
     }
 }

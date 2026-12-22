@@ -1,6 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <resources>
+    <string name="notifications">Notifications</string>
     <string name="private_messages">Private messages</string>
     <string name="group_messages">Group messages</string>
+    <string name="private_calls">Private calls</string>
+    <string name="group_calls">Group calls</string>
+    <string name="notify">Notify</string>
+    <string name="sound">Sound</string>
+    <string name="ringtone">Ringtone</string>
+    <string name="system_default">System default</string>
+    <string name="sound_default">Default</string>
+    <string name="silent">Silent</string>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_strength">Strength</string>
+    <string name="vibration_light">Light</string>
+    <string name="vibration_medium">Medium</string>
+    <string name="vibration_strong">Strong</string>
+    <string name="vibration_pattern">Pattern</string>
+    <string name="pattern_short">Short</string>
+    <string name="pattern_long">Long</string>
+    <string name="pattern_double">Double</string>
+    <string name="pattern_triple">Triple</string>
+    <string name="content">Content</string>
+    <string name="name_and_message">Name and message</string>
+    <string name="name_only">Name only</string>
+    <string name="no_name_or_message">No name, no message</string>
+    <string name="name_and_text">Name, text</string>
+    <string name="caller_name">Name</string>
+    <string name="no_caller_name">No name</string>
+    <string name="one_new_message">New message</string>
+    <string name="new_messages_count">%1$d new messages</string>
 </resources>

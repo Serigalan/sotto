@@ -12,11 +12,16 @@ import com.serigalan.sotto.core.CallSignals
 import com.serigalan.sotto.core.Notices
 import com.serigalan.sotto.core.Sender
 import com.serigalan.sotto.model.MessageKind
+import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
+import com.serigalan.sotto.ui.NotifyKind
+import com.serigalan.sotto.ui.NotifyUi
 import com.serigalan.sotto.ui.R as Texts
+import com.serigalan.sotto.ui.Shown
 import com.serigalan.sotto.words.Names
 import com.serigalan.sotto.words.Words
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +31,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Tells of what came in: with a notification for each chat, unless the chat is open or silenced. */
-class Notifier(private val app: App, private val store: Store, private val words: Words, private val scope: CoroutineScope) : Notices {
+class Notifier(
+    private val app: App, private val store: Store, private val words: Words, private val scope: CoroutineScope,
+    /** How the user wants to be told. */
+    private val chosen: (NotifyKind) -> NotifyUi,
+) : Notices {
     private val manager = app.getSystemService(NotificationManager::class.java)
+    val alerts = Alerts(app)
 
     /** The chat on the display, which needs no notification. */
     @Volatile var open: Long? = null
@@ -35,6 +45,20 @@ class Notifier(private val app: App, private val store: Store, private val words
             field = value
             if (value != null) manager.cancel(TAG, value.toInt())
         }
+
+    private val arrivals = Channel<Long>(Channel.UNLIMITED)
+
+    init {
+        scope.launch {
+            while (true) {
+                // What arrives together, as after a time without a connection, is told of together.
+                val chats = linkedSetOf(arrivals.receive())
+                delay(TOGETHER)
+                while (true) chats += arrivals.tryReceive().getOrNull() ?: break
+                for (chat in chats) show(chat, aloud = true)
+            }
+        }
+    }
 
     /** Who is writing in which chat just now, and until when that holds if nothing more is heard. */
     private val writing = MutableStateFlow<Map<Pair<Long, Long>, Long>>(emptyMap())
@@ -47,38 +71,50 @@ class Notifier(private val app: App, private val store: Store, private val words
             typing(row.chat, row.author, started = false)
             val late = (row.received_at - row.sent_at) / 1000
             if (late >= LATE) app.journal.note(Happened.LATE, late)
-            show(row.chat, aloud = true)
+            arrivals.send(row.chat)
         }
+    }
+
+    private class Said(val who: String, val key: String, val text: String, val at: Long)
+
+    /** What a notification about a chat is made of; null when there is nothing to tell. */
+    private class News(val title: String, val kind: NotifyKind, val said: List<Said>)
+
+    private fun SottoDb.news(chat: Long): News? {
+        val row = chatQueries.row(chat).executeAsOneOrNull() ?: return null
+        if (row.muted_until > app.clock.now()) return null
+        val names = Names(this, words)
+        val title = names.chat(row.person, row.title)
+        val said = messageQueries.newest(chat, MOST).executeAsList().filter { it.unread }.reversed().map {
+            val file = attachmentQueries.of(it.id).executeAsList().firstOrNull()?.kind
+            Said(if (it.kind == MessageKind.EVENT) title else names.of(it.author), it.author.toString(), words.summary(it.kind, it.body, it.details, file, it.viewed != null, names), it.sent_at)
+        }
+        return if (said.isEmpty()) null else News(title, if (row.grp != null) NotifyKind.GROUP_MESSAGES else NotifyKind.MESSAGES, said)
     }
 
     /** Shows what is unread in a chat, or takes the notification away when nothing is. */
     private suspend fun show(chat: Long, aloud: Boolean) {
         if (open == chat && app.inView.value) return
-        class Said(val who: String, val key: String, val text: String, val at: Long)
-
-        class News(val title: String, val group: Boolean, val said: List<Said>)
-
-        val news = store.read {
-            val row = chatQueries.row(chat).executeAsOneOrNull() ?: return@read null
-            if (row.muted_until > app.clock.now()) return@read null
-            val names = Names(this, words)
-            val unread = messageQueries.newest(chat, MOST).executeAsList().filter { it.unread }.reversed()
-            News(names.chat(row.person, row.title), row.grp != null, unread.map {
-                val file = attachmentQueries.of(it.id).executeAsList().firstOrNull()?.kind
-                val text = words.summary(it.kind, it.body, it.details, file, it.viewed != null, names)
-                Said(if (it.kind == MessageKind.EVENT) names.chat(row.person, row.title) else names.of(it.author), it.author.toString(), text, it.sent_at)
-            })
-        }
-        if (news == null || news.said.isEmpty()) return manager.cancel(TAG, chat.toInt())
-        val style = Notification.MessagingStyle(Person.Builder().setName(words.text(Texts.string.you)).build())
-        if (news.group) style.setGroupConversation(true).setConversationTitle(news.title)
-        for (said in news.said) style.addMessage(said.text, said.at, Person.Builder().setName(said.who).setKey(said.key).build())
+        val news = store.read { news(chat) }
+        val its = news?.let { chosen(it.kind) }
+        if (news == null || its == null || !its.on) return manager.cancel(TAG, chat.toInt())
         val open = PendingIntent.getActivity(app, chat.toInt(), MainActivity.toChat(app, chat), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = Notification.Builder(app, if (news.group) Channels.GROUPS else Channels.PRIVATE)
-            .setSmallIcon(R.drawable.ic_notification).setStyle(style).setContentIntent(open).setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_MESSAGE).setWhen(news.said.last().at).setShowWhen(true).setOnlyAlertOnce(!aloud)
-            .build()
-        manager.notify(TAG, chat.toInt(), notification)
+        val count = if (news.said.size == 1) words.text(Texts.string.one_new_message) else words.text(Texts.string.new_messages_count, news.said.size)
+        val notification = Notification.Builder(app, Channels.forMessages(app, news.kind, its.sound)).setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(open).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE)
+            .setWhen(news.said.last().at).setShowWhen(true).setOnlyAlertOnce(!aloud)
+        when (its.shown) {
+            Shown.NAME_AND_TEXT -> notification.setStyle(conversation(news))
+            Shown.NAME -> notification.setContentTitle(news.title).setContentText(count)
+            Shown.NOTHING -> notification.setContentTitle(words.text(Texts.string.sotto)).setContentText(count)
+        }
+        manager.notify(TAG, chat.toInt(), notification.build())
+        if (aloud) alerts.vibrateFor(news.kind, its)
+    }
+
+    private fun conversation(news: News) = Notification.MessagingStyle(Person.Builder().setName(words.text(Texts.string.you)).build()).apply {
+        if (news.kind == NotifyKind.GROUP_MESSAGES) setGroupConversation(true).setConversationTitle(news.title)
+        for (said in news.said) addMessage(said.text, said.at, Person.Builder().setName(said.who).setKey(said.key).build())
     }
 
     override fun readElsewhere(chat: Long) {
@@ -104,6 +140,7 @@ class Notifier(private val app: App, private val store: Store, private val words
         const val TAG = "chat"
         const val MOST = 12L
         const val WRITES = 15_000L
+        const val TOGETHER = 400L
 
         /** Seconds from which on a message counts as late. */
         const val LATE = 60L

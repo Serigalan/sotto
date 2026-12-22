@@ -31,11 +31,11 @@ internal open class ChatWays(private val parts: Parts) : ChatListActions() {
 
 /** The list of chats, the first page of the app. */
 class ChatListPage(parts: Parts) : Page(parts) {
-    private val ui = combine(parts.chatLines, parts.away, parts.signal.line, parts.choices) { lines, away, line, choices ->
+    private val ui = combine(parts.chatLines, parts.away, parts.signal.line, parts.choices, parts.signal.history) { lines, away, line, choices, history ->
         ChatListUi(
             chats = lines.list,
             archived = lines.archived.size,
-            state = if (away) parts.words.text(R.string.connecting) else null,
+            state = if (away) parts.words.text(R.string.connecting) else history?.let(parts.words::history),
             trouble = when (line) {
                 Line.SIGNED_OUT -> parts.words.text(R.string.signed_out)
                 Line.OUTDATED -> parts.words.text(R.string.outdated)
@@ -56,7 +56,10 @@ class ChatListPage(parts: Parts) : Page(parts) {
         override fun search() = nav.open(SearchPage(parts))
         override fun create() = nav.open(ContactsPage(parts))
         override fun settings() = nav.open(SettingsPage(parts))
-        override fun state() = nav.open(ConnectionPage(parts))
+        override fun state() {
+            if (parts.signal.history.value == null) nav.open(ConnectionPage(parts))
+        }
+
         override fun trouble() = nav.open(if (parts.signal.line.value == Line.SIGNED_OUT) LinkPage(parts) else AboutPage(parts))
     }
 

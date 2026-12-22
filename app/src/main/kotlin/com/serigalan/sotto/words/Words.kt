@@ -4,6 +4,7 @@ package com.serigalan.sotto.words
 import android.content.Context
 import android.telephony.PhoneNumberUtils
 import androidx.annotation.StringRes
+import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.LinkStep
 import com.serigalan.sotto.core.spelled
 import com.serigalan.sotto.model.AttachmentKind
@@ -91,6 +92,12 @@ class Words(private val context: Context, now: () -> Long) {
             GroupNews.SETTINGS_CHANGED -> text(R.string.group_settings_changed)
             GroupNews.UPDATED -> text(R.string.group_updated)
         }
+    }
+
+    fun history(step: HistoryStep): String = when (step) {
+        HistoryStep.Waiting -> text(R.string.history_waiting)
+        is HistoryStep.Loading -> text(R.string.history_loading, step.percent)
+        is HistoryStep.Reading -> text(R.string.history_reading, step.messages)
     }
 
     fun failed(why: LinkStep.Why): String = text(

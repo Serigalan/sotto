@@ -48,7 +48,7 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     private val notices = object : Notices {
         override fun arrived(message: Long) { told += "arrived" }
         override fun readElsewhere(chat: Long) = Unit
-        override fun typing(chat: Long, person: Long, started: Boolean) = Unit
+        override fun typing(chat: Long, person: Long, started: Boolean) { told += if (started) "writes" else "rests" }
         override fun calling(from: Sender, person: Long, signals: CallSignals, sentAt: Long, serverAt: Long) = Unit
         override fun groupCall(chat: Long, era: String?) = Unit
         override fun filesGone() = Unit
