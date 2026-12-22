@@ -46,6 +46,52 @@ interface CallEngine {
 
     /** The number of the call in [era], as all devices work it out. */
     fun numberOf(era: String): Long
+
+    // With a link.
+
+    /** As [open], for the call behind a link; whoever has the [admin] key looks after it. */
+    fun openLink(key: Bytes, admin: Bytes?, pass: Bytes, endorser: Bytes)
+    fun admit(aci: String, yes: Boolean)
+    fun remove(device: Long)
+    val links: LinkEngine
+}
+
+/** Signal's word, good until a point in time, that these people are in the same call; it lets us write to them unknown. */
+class Vouched(val until: Long, val people: Map<String, Bytes>)
+
+/** How a link is on the server. */
+class LinkState(val name: String, val asks: Boolean, val expiresAt: Long)
+
+sealed interface LinkAnswer {
+    class Is(val state: LinkState) : LinkAnswer
+
+    enum class Not : LinkAnswer {
+        /** Never there, deleted or too old. */
+        THERE,
+        ALLOWED, FAILED,
+    }
+}
+
+/** Links to calls: what they hold, and what the server knows of them. A [pass] shows that one may ask. */
+interface LinkEngine {
+    fun newKey(): Bytes
+    fun newAdminKey(): Bytes
+    fun roomOf(key: Bytes): Bytes
+
+    /** The key as it stands in a link, and back; null when it is none. */
+    fun write(key: Bytes): String
+    fun parse(text: String): Bytes?
+
+    suspend fun read(key: Bytes, pass: Bytes): LinkAnswer
+    suspend fun create(key: Bytes, admin: Bytes, ticket: Pair<Bytes, Bytes>, asks: Boolean): LinkAnswer
+    suspend fun rename(key: Bytes, admin: Bytes, pass: Bytes, name: String): LinkAnswer
+    suspend fun setAsks(key: Bytes, admin: Bytes, pass: Bytes, asks: Boolean): LinkAnswer
+
+    /** True once it is gone. */
+    suspend fun delete(key: Bytes, admin: Bytes, pass: Bytes): Boolean
+
+    /** How many are in the call; null when nobody knows. */
+    suspend fun count(key: Bytes, pass: Bytes): Int?
 }
 
 /** What the engine reports. */
@@ -69,7 +115,11 @@ sealed interface Heard {
     class Sends(val aci: String, val call: Long, val signals: List<CallSignal>, val device: Int?) : Heard
 
     /** What the phones in a call of several say to each other: to one person, or to those of the group in [only], or to all. */
-    class Says(val aci: String?, val group: String?, val data: Bytes, val urgent: Boolean, val only: List<String> = emptyList()) : Heard
+    class Says(
+        val aci: String?, val group: String?, val data: Bytes, val urgent: Boolean, val only: List<String> = emptyList(),
+        /** In a call with a link: to everyone whom Signal vouches for. */
+        val vouched: Vouched? = null,
+    ) : Heard
 
     class Asks(val request: Long, val method: String, val url: String, val headers: List<Pair<String, String>>, val body: ByteArray?) : Heard
 

@@ -6,6 +6,7 @@ import com.serigalan.sotto.core.Heard
 import com.serigalan.sotto.core.Heard.Room.Connected
 import com.serigalan.sotto.core.Heard.Room.Joined
 import java.util.UUID
+import org.signal.ringrtc.CallLinkRootKey
 import org.signal.ringrtc.CallManager
 import org.signal.ringrtc.CallManager.CallEndReason
 import org.signal.ringrtc.CallSummary
@@ -16,6 +17,12 @@ internal class Rooms(private val manager: CallManager, private val report: (Hear
     @Volatile private var room: GroupCall? = null
 
     fun open(group: String) = begin(manager.createGroupCall(Bytes.ofBase64(group).array, SERVER, ByteArray(0), null, null, null, Reports()))
+
+    fun openLink(key: Bytes, admin: Bytes?, pass: Bytes, endorser: Bytes) =
+        begin(manager.createCallLinkCall(SERVER, endorser.array, pass.array, CallLinkRootKey(key.array), admin?.array, ByteArray(0), null, null, null, Reports()))
+
+    fun admit(aci: String, yes: Boolean) = UUID.fromString(aci).let { if (yes) room?.approveUser(it) else room?.denyUser(it) } ?: Unit
+    fun remove(device: Long) = room?.removeClient(device) ?: Unit
 
     private fun begin(call: GroupCall?) {
         val new = checkNotNull(call) { "no call" }
@@ -99,7 +106,7 @@ internal class Rooms(private val manager: CallManager, private val report: (Hear
         override fun onObservedRemoteMute(call: GroupCall, by: Long, whom: Long) = Unit
     }
 
-    private companion object {
+    companion object {
         const val SERVER = "https://sfu.voip.signal.org"
     }
 }

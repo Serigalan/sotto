@@ -19,6 +19,9 @@ DELETE FROM grp;
 clearPeople:
 DELETE FROM person;
 
+clearLinks:
+DELETE FROM call_link;
+
 clearUnsaved:
 DELETE FROM unsaved;
 

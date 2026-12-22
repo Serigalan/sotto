@@ -10,9 +10,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
+import com.serigalan.sotto.core.Bytes
 import com.serigalan.sotto.core.Call
 import com.serigalan.sotto.core.CallStage
 import com.serigalan.sotto.core.Heard
+import com.serigalan.sotto.core.keepLink
 import com.serigalan.sotto.model.CallResult
 import com.serigalan.sotto.model.Event
 import kotlinx.coroutines.Dispatchers
@@ -54,12 +56,6 @@ class CallTest : WholeApp() {
         running?.cancel()
     }
 
-    private fun until(done: () -> Boolean) = try {
-        rule.waitUntil(10_000) { done() }
-    } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-        throw AssertionError("still $call after ${test.told}", e)
-    }
-
     /** Shows the page the app wanted to open last. */
     private fun follow() {
         until { shadowOf(rule.activity.application as Application).peekNextStartedActivity() != null }
@@ -83,7 +79,7 @@ class CallTest : WholeApp() {
         shot("m1-ask")
         rule.onNodeWithText("Anrufen").performClick()
         until { call?.stage == CallStage.CALLING }
-        assertEquals("call ${TestApp.ADA}", test.told.first())
+        until { test.told.firstOrNull() == "call ${TestApp.ADA}" }
         follow()
         waitFor("Ruft an…")
         test.report(Heard.Moves(TestApp.ADA, Heard.Moves.What.RINGS_THERE))
@@ -91,7 +87,7 @@ class CallTest : WholeApp() {
         shot("m2-rings")
         test.report(Heard.Moves(TestApp.ADA, Heard.Moves.What.CONNECTED))
         waitFor("0:0")
-        assertTrue("mute false" in test.told)
+        until { "mute false" in test.told }
         tap("Stumm")
         until { "mute true" in test.told }
         shot("m3-talking")
@@ -124,6 +120,38 @@ class CallTest : WholeApp() {
         test.report(Heard.Ends(TestApp.ADA, Heard.Why.THEY_HUNG_UP))
         waitFor("Anruf beendet")
         until { lastCall()?.result == CallResult.ANSWERED }
+    }
+
+    @Test fun aLinkIsHandedOn() {
+        waitFor("Chats")
+        runBlocking {
+            parts.store.write {
+                val key = Bytes(ByteArray(16) { 1 })
+                keepLink(key, Bytes(ByteArray(32)), 1)
+                callLinkQueries.setLinkState("Sonntagsrunde", true, 1, key.base64())
+            }
+        }
+        tapOn("Einstellungen")
+        tap("Anruflinks")
+        waitFor("Genehmigung erforderlich")
+        shot("n1-links")
+        tap("Anruflink öffnen")
+        waitFor("https://signal.link/call/…")
+        type("https://signal.link/call/#key=nichts")
+        tap("Öffnen")
+        waitFor("Das ist kein Anruflink.")
+        retype("https://signal.link/call/#key=bcdf-ghkm")
+        rule.onNodeWithText("Öffnen").performClick()
+        waitFor("Sonntagsrunde")
+        waitFor("In einem Chat senden")
+        shot("n2-link")
+        tap("In einem Chat senden")
+        waitFor("Link senden an")
+        rule.onAllNodesWithText("Ada Lovelace")[0].performClick()
+        tap("Senden")
+        waitFor("Link gesendet")
+        val text = runBlocking { parts.store.read { messageQueries.newest(chatQueries.byPerson(personQueries.byAci(TestApp.ADA).executeAsOne().id).executeAsOne().id, 1).executeAsOne().body } }
+        assertEquals("https://signal.link/call/#key=bcdf-ghkm", text)
     }
 
     @Test fun aGroupCallShowsWhoIsThere() {

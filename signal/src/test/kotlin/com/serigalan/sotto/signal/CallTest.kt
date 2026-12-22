@@ -4,6 +4,7 @@ package com.serigalan.sotto.signal
 import com.serigalan.sotto.core.Call
 import com.serigalan.sotto.core.CallEnd
 import com.serigalan.sotto.core.CallStage
+import com.serigalan.sotto.core.LinkResult
 import com.serigalan.sotto.core.Partner
 import com.serigalan.sotto.model.CallResult
 import com.serigalan.sotto.model.Event
@@ -218,6 +219,54 @@ class CallTest {
         assertEquals(listOf(CallResult.PLACED), ada.calls(ada.chat()))
         assertEquals(listOf(CallResult.ANSWERED), ben.calls(ben.chat()))
         assertEquals(listOf(CallResult.DECLINED), cem.calls(cem.chat()))
+    }
+
+    @Test fun aLinkLeadsIntoACall() = runTest {
+        val server = server()
+        with(two(server)) {
+            val links = ada.calling.links
+            val key = (links.create("Sonntagsrunde", asks = true) as LinkResult.Done).key
+            val url = links.urlOf(key)
+            assertTrue(url.startsWith("https://signal.link/call/#key="))
+            assertEquals(null, ben.calling.links.parse("https://signal.link/call/#key=nichts"))
+            assertEquals(key, ben.calling.links.parse(url))
+
+            val seen = ben.calling.links.look(key) as LinkResult.Seen
+            assertEquals("Sonntagsrunde", seen.state.name)
+            assertTrue(seen.state.asks)
+            assertEquals(LinkResult.Not.NOT_ALLOWED, ben.calling.links.rename(key, "Montagsrunde"))
+
+            ada.calling.joinLink(key)
+            until("Ada is in the call") { ada.call?.stage == CallStage.TALKING }
+            assertTrue(ada.call!!.host)
+            assertEquals(1, (ben.calling.links.look(key) as LinkResult.Seen).people)
+            ben.calling.links.joined(seen)
+            ben.calling.joinLink(key)
+            until("Ben waits") { ben.call?.stage == CallStage.WAITING }
+            until("Ada is asked") { ada.call!!.asking == listOf(ada.rowOf(ben)) }
+            ada.calling.admit(ada.rowOf(ben), true)
+            until("Ben is let in") { ben.call?.stage == CallStage.TALKING && ada.call!!.speakers.size == 1 }
+            assertTrue(ada.call!!.asking.isEmpty())
+            assertEquals(false, ben.call!!.host)
+
+            // What the phones have to tell each other goes sealed, as Signal vouches for them.
+            val before = server.open
+            ada.voices.sayToAll("Schlüssel")
+            until("Ben hears it") { ben.voices.heard == listOf("Schlüssel") }
+            assertEquals(before, server.open)
+
+            ada.calling.remove(ada.call!!.speakers.single().device)
+            until("Ben is out") { ben.call?.end == CallEnd.REMOVED }
+            ada.calling.hangUp()
+            until("it is over") { ada.call?.over != false }
+
+            assertTrue(links.setAsks(key, false) is LinkResult.Done)
+            assertEquals(false, (ben.calling.links.look(key) as LinkResult.Seen).state.asks)
+            assertTrue(links.delete(key) is LinkResult.Done)
+            assertEquals(LinkResult.Not.GONE, ben.calling.links.look(key))
+            assertTrue(ada.store.read { callLinkQueries.links().executeAsList() }.isEmpty())
+            assertEquals(1, ben.store.read { callLinkQueries.links().executeAsList() }.size)
+        }
     }
 
     @Test fun aRingingGroupIsMissed() = runTest {

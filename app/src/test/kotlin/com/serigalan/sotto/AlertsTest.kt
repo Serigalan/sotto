@@ -3,6 +3,7 @@ package com.serigalan.sotto
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.serigalan.sotto.core.chatWith
 import com.serigalan.sotto.core.person
@@ -27,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class AlertsTest {
@@ -47,7 +49,14 @@ class AlertsTest {
     }
 
     private val app = ApplicationProvider.getApplicationContext<App>()
-    private val parts by lazy { runBlocking { (app.opening.first { it is App.Opening.Done } as App.Opening.Done).parts } }
+    private val parts by lazy {
+        // The first page is made on this thread, which must not just wait for it.
+        while (app.opening.value !is App.Opening.Done) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        (app.opening.value as App.Opening.Done).parts
+    }
     private val manager = app.getSystemService(NotificationManager::class.java)
 
     private fun choose(its: NotifyUi) = runBlocking {

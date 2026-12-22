@@ -216,6 +216,7 @@ class AppTest : WholeApp() {
         shot("d2-connection")
         tapOn("Zurück")
         tapOn("Zurück")
+        turn()
         tap("Über")
         tap("Lizenzen")
         tap("libsignal")

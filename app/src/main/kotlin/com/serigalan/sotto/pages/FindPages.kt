@@ -33,6 +33,7 @@ class CreatePage(parts: Parts) : Page(parts) {
         onUsername = { nav.open(FindUsernamePage(parts)) },
         onNumber = { nav.open(FindNumberPage(parts)) },
         onGroup = { nav.open(NewGroupPage(parts)) },
+        onLink = { nav.open(NewCallLinkPage(parts)) },
     )
 }
 
@@ -137,6 +138,7 @@ internal fun pageOf(parts: Parts, url: String): Page? {
     return when {
         code.isEmpty() -> null
         rest.startsWith("signal.group/") -> JoinPage(parts, url)
+        rest.startsWith("signal.link/call/") -> CallLinkPage.of(parts, url)
         !rest.startsWith("signal.me/") -> null
         code.startsWith("eu/") -> SomeonePage(parts, Wanted.Link(code.removePrefix("eu/")))
         code.startsWith("p/") -> SomeonePage(parts, Wanted.Number(code.removePrefix("p/")))

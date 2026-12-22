@@ -28,12 +28,12 @@ import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Table
 import com.serigalan.sotto.ui.AttachScreen
 import com.serigalan.sotto.ui.ForwardScreen
-import com.serigalan.sotto.ui.ForwardToScreen
 import com.serigalan.sotto.ui.PickUi
 import com.serigalan.sotto.ui.PlaceScreen
 import com.serigalan.sotto.ui.PlaceUi
 import com.serigalan.sotto.ui.R
 import com.serigalan.sotto.ui.SendPhotosScreen
+import com.serigalan.sotto.ui.SendToScreen
 import com.serigalan.sotto.ui.link
 import com.serigalan.sotto.words.Names
 import java.io.IOException
@@ -158,31 +158,20 @@ class ForwardPage(parts: Parts, private val chat: ChatPage, private val first: L
     }
 }
 
-/** Where to send them on to. */
-class ForwardToPage(parts: Parts, private val from: ChatPage, private val messages: List<Long>) : Page(parts) {
+/** Lets chats be picked to send something to. */
+abstract class SendToPage(parts: Parts) : Page(parts) {
     private val picked = MutableStateFlow(emptySet<Long>())
     private val search = MutableStateFlow("")
     private val chats = combine(parts.chatLines, search) { lines, text ->
         (lines.list + lines.archived).filter { it.title.contains(text.trim(), ignoreCase = true) }.map { PickUi(it.id, it.title, null) }
     }.held()
 
+    protected abstract val title: String
+    protected abstract val subtitle: String?
+    protected abstract fun send(to: List<Long>)
+
     override suspend fun ready() {
         chats.filterNotNull().first()
-    }
-
-    /** As it reads here: who is mentioned may not be known over there. */
-    private fun SottoDb.spell(row: Message): Pair<String, Details> {
-        val spelled = spelled(row.body, row.details.styles, row.details.mentions, Names(this, parts.words)::mentioned)
-        return spelled.text to Details(styles = spelled.styles, link = row.details.link, cards = row.details.cards)
-    }
-
-    private fun send() {
-        val to = picked.value.toList()
-        parts.app.scope.launch {
-            val missing = parts.engine.chatting.forward(messages, to) { spell(it) }
-            nav.say(if (missing == 0) parts.words.text(R.string.forwarded) else parts.words.count(R.plurals.forward_skipped, missing))
-        }
-        nav.backTo(from)
     }
 
     @Composable
@@ -190,7 +179,27 @@ class ForwardToPage(parts: Parts, private val from: ChatPage, private val messag
         val now by chats.collectAsStateWithLifecycle()
         val chosen by picked.collectAsStateWithLifecycle()
         val text by search.collectAsStateWithLifecycle()
-        ForwardToScreen(now ?: return, chosen, messages.size, text, { search.value = it }, { nav.back() }, { id, on -> picked.update { if (on) it + id else it - id } }, ::send)
+        SendToScreen(title, subtitle, now ?: return, chosen, text, { search.value = it }, { nav.back() }, { id, on -> picked.update { if (on) it + id else it - id } }) { send(picked.value.toList()) }
+    }
+}
+
+/** Where to send messages on to. */
+class ForwardToPage(parts: Parts, private val from: ChatPage, private val messages: List<Long>) : SendToPage(parts) {
+    override val title get() = parts.words.text(R.string.forward_to)
+    override val subtitle get() = parts.words.count(R.plurals.forward_count, messages.size)
+
+    /** As it reads here: who is mentioned may not be known over there. */
+    private fun SottoDb.spell(row: Message): Pair<String, Details> {
+        val spelled = spelled(row.body, row.details.styles, row.details.mentions, Names(this, parts.words)::mentioned)
+        return spelled.text to Details(styles = spelled.styles, link = row.details.link, cards = row.details.cards)
+    }
+
+    override fun send(to: List<Long>) {
+        parts.app.scope.launch {
+            val missing = parts.engine.chatting.forward(messages, to) { spell(it) }
+            nav.say(if (missing == 0) parts.words.text(R.string.forwarded) else parts.words.count(R.plurals.forward_skipped, missing))
+        }
+        nav.backTo(from)
     }
 }
 

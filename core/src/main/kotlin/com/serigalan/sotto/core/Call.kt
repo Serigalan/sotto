@@ -8,8 +8,8 @@ sealed interface Partner {
     /** Everyone in a group who wants to; [id] is that of the group. */
     data class Group(val id: String) : Partner
 
-    /** Whoever has the link; [room] is what the call is called on the server. */
-    data class Link(val room: String) : Partner
+    /** Whoever has the link; [key] is what it holds. */
+    data class Link(val key: String) : Partner
 }
 
 /** How far a call is. */
@@ -92,6 +92,18 @@ interface CallLine {
 
     /** The public keys of someone and of ourselves, 32 bytes each; what encrypts the sound is bound to them. */
     suspend fun keys(aci: String): Pair<Bytes, Bytes>?
+
+    /** Shows the server for calls that someone on Signal asks about the call of a link, but not who. */
+    suspend fun linkPass(key: Bytes): Bytes?
+
+    /** Allows to make a new link: the proof for it, and by what the server is to tell who may ask about it. */
+    suspend fun linkTicket(room: Bytes, key: Bytes): Pair<Bytes, Bytes>?
+
+    /** By this it is known that Signal vouches for the people in a call with a link. */
+    val endorser: Bytes
+
+    /** Says something to those in the call behind a link for whom Signal vouches. */
+    suspend fun tell(key: Bytes, to: Vouched, content: CallSignals, sentAt: Long, how: How)
 
     /** A request to the server for calls; null when it was not reached. */
     suspend fun ask(method: String, url: String, headers: List<Pair<String, String>>, body: ByteArray?): HttpAnswer?

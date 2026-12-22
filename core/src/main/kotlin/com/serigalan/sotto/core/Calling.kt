@@ -77,7 +77,8 @@ class Calling(
             step.what()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            notices.failed(e)
             // The engine gave up. Whoever is in a call must not be left with a dead one.
             if (step.vital) current?.let { finish(it, CallEnd.FAILED) }
         }
@@ -99,6 +100,27 @@ class Calling(
         engine.open(group)
     }
 
+    /** Joins the call behind a link. */
+    fun joinLink(key: String) = then {
+        if (current != null) return@then
+        val admin = store.read { callLinkQueries.linkByKey(key).executeAsOneOrNull()?.admin_key }?.let(::Bytes)
+        val call = Current(Partner.Link(key), null, outgoing = true, clock.now())
+        begin(call, CallStage.CONNECTING)
+        show { it.copy(host = admin != null) }
+        val link = Bytes.ofBase64(key)
+        aside(call, { line.linkPass(link) }) { pass -> if (pass != null) engine.openLink(link, admin, pass, line.endorser) else finish(call, CallEnd.OFFLINE) }
+    }
+
+    /** Lets someone into our call, or not. */
+    fun admit(person: Long, yes: Boolean) = then {
+        val aci = store.read { aciOrNull(person) } ?: return@then
+        engine.admit(aci, yes)
+        // Nobody is asked about twice while the server gets to know.
+        show { it.copy(asking = it.asking - person) }
+    }
+
+    fun remove(device: Long) = then { engine.remove(device) }
+
     fun accept() = then {
         val call = current?.takeIf { shown.value?.stage == CallStage.INCOMING } ?: return@then
         call.accepted = true
@@ -111,8 +133,8 @@ class Calling(
         val call = current ?: return@then
         val group = call.group
         when {
-            group == null -> engine.hangUp()
-            shown.value?.stage == CallStage.INCOMING -> {
+            call.partner is Partner.Person -> engine.hangUp()
+            group != null && shown.value?.stage == CallStage.INCOMING -> {
                 engine.declineRing(group, call.number!!)
                 noteRing(call, CallResult.DECLINED)
                 finish(call, null)
@@ -258,6 +280,8 @@ class Calling(
         val how = if (heard.urgent) How.NORMAL else How.QUIET
         val aci = heard.aci
         val group = heard.group
+        val link = (current?.partner as? Partner.Link)?.key
+        if (heard.vouched != null) return aside(null, { if (link != null) line.tell(Bytes.ofBase64(link), heard.vouched, content, times.next(), how) }) {}
         if (aci != null) return aside(null, { post.toPerson(aci, content, times.next(), how) }) {}
         if (group == null) return
         val (ref, people) = membersOf(group) ?: return
@@ -306,10 +330,13 @@ class Calling(
     }
 
     private suspend fun room(call: Current, heard: Heard) {
-        val group = call.group ?: return
+        val group = call.group
         when (heard) {
-            Heard.WantsProof -> aside(call, { line.proof(group) }) { if (it != null) engine.prove(it) else leaveUnconnected(call) }
-            Heard.WantsMembers -> aside(call, { line.members(group) }) { engine.members(it) }
+            Heard.WantsProof -> aside(call, { if (group != null) line.proof(group) else line.linkPass(Bytes.ofBase64((call.partner as Partner.Link).key)) }) {
+                if (it != null) engine.prove(it) else leaveUnconnected(call)
+            }
+            // Who may be in a call with a link follows from the link itself.
+            Heard.WantsMembers -> if (group != null) aside(call, { line.members(group) }) { engine.members(it) }
             is Heard.Room -> {
                 if (heard.connected == Heard.Room.Connected.YES && heard.joined == Heard.Room.Joined.NO && !call.entered) {
                     call.entered = true
@@ -331,7 +358,11 @@ class Calling(
             }
             is Heard.Inside -> {
                 call.era = heard.era
-                inside(group, heard.era, heard.creator, heard.people)
+                if (group != null) inside(group, heard.era, heard.creator, heard.people)
+                if (shown.value?.host == true) {
+                    val asking = store.write { heard.waiting.distinct().map { person(it) } }
+                    show { it.copy(asking = asking) }
+                }
                 announce(call, alone = heard.people.none { it != store.read { this[Account.ACI] } })
             }
             is Heard.RoomEnds -> leftRoom(call, heard.why)
@@ -390,6 +421,9 @@ class Calling(
         val standing = store.read { grpQueries.byId(group).executeAsOneOrNull()?.standing }
         if (standing == Standing.MEMBER || standing == Standing.ADMIN) noteCall(store, notices, Partner.Group(group), by, CallResult.NOTED, engine.numberOf(era), clock.now(), clock.now())
     }
+
+    /** Links to calls, which need the same engine. */
+    val links = CallLinks(store, line, clock, worked) { engine.links }
 
     // What is shown, and what stays.
 

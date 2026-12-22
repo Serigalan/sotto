@@ -70,6 +70,7 @@ internal class FakeSignal(private val clock: Clock) {
     val files by lazy { FakeFiles() }
     val groups by lazy { FakeGroups(clock) }
     val rooms = ToyRooms()
+    fun now(): java.time.Instant = java.time.Instant.ofEpochMilli(clock.now())
 
     /** How many messages were handed over sealed and openly. */
     var sealed = 0
@@ -133,6 +134,7 @@ internal class FakeSignal(private val clock: Clock) {
             trouble?.let { return it }
             val account = account(to) ?: return Handed.Gone
             if (access is Access.Key && !access.bytes.contentEquals(ProfileKey(account.profileKey).deriveAccessKey())) return Handed.NoAccess
+            if (access is Access.Group) groups.check(access.token, listOf(to))
             mismatch(to, account, messages)?.let { return it }
             sealed++
             for (message in messages) deliver(to, account.devices.getValue(message.device), Envelope.Type.UNIDENTIFIED_SENDER, message.message, sentAt, null)
@@ -241,6 +243,7 @@ internal class FakeSignal(private val clock: Clock) {
             when {
                 path.startsWith("/v1/certificate/auth/group?") -> Reply.Ok(Raw(200, groups.passes(aci, own.pni).encodeToByteArray(), emptyMap()))
                 path == "/v2/calling/relays" -> Reply.Ok(Raw(200, """{"relays":[{"username":"u","password":"p","ttl":60,"urls":["turn:turn.test"],"urlsWithIps":["turn:192.0.2.1"],"hostname":"turn.test"}]}""".encodeToByteArray(), emptyMap()))
+                path == "/v1/call-link/create-auth" -> Reply.Ok(Raw(200, groups.linkTicket(json!!.substringAfter(":\"").substringBefore('"'), aci).encodeToByteArray(), emptyMap()))
                 else -> Reply.No(404)
             }
 

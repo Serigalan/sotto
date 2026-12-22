@@ -9,8 +9,10 @@ import com.serigalan.sotto.core.Heard
 import com.serigalan.sotto.core.Heard.Moves.What
 import com.serigalan.sotto.core.Heard.Why
 import com.serigalan.sotto.core.HttpAnswer
+import com.serigalan.sotto.core.LinkEngine
 import com.serigalan.sotto.core.Relay
 import com.serigalan.sotto.core.Sender
+import com.serigalan.sotto.core.Vouched
 import java.time.Instant
 import java.util.UUID
 import org.signal.ringrtc.AudioConfig
@@ -104,6 +106,10 @@ class RingRtc(context: Context, self: String, private val device: Int, private v
     override fun declineRing(group: String, ring: Long) = manager.cancelGroupRing(Bytes.ofBase64(group).array, ring, CallManager.RingCancelReason.DeclinedByUser)
     override fun peek(group: String, proof: Bytes, members: List<Pair<String, Bytes>>) = rooms.peek(group, proof, members)
     override fun numberOf(era: String): Long = CallId.fromEra(era).longValue()
+    override fun openLink(key: Bytes, admin: Bytes?, pass: Bytes, endorser: Bytes) = rooms.openLink(key, admin, pass, endorser)
+    override fun admit(aci: String, yes: Boolean) = rooms.admit(aci, yes)
+    override fun remove(device: Long) = rooms.remove(device)
+    override val links: LinkEngine = Links(manager)
 
     /** What the library reports. It comes on threads of its own and is only handed on. */
     private inner class Reports : CallManager.Observer {
@@ -140,10 +146,8 @@ class RingRtc(context: Context, self: String, private val device: Int, private v
         override fun onSendCallMessageToGroup(group: ByteArray, data: ByteArray, urgency: CallMessageUrgency, only: List<UUID>) =
             report(Heard.Says(null, Bytes(group).base64(), Bytes(data), urgency.urgent, only.map { it.toString() }))
 
-        /** For a call with a link: the server vouches for each of those in it. They are written to one by one. */
-        override fun onSendCallMessageToAdhocGroup(data: ByteArray, urgency: CallMessageUrgency, until: Instant, people: Map<UUID, ByteArray>) {
-            for (person in people.keys) report(Heard.Says(person.toString(), null, Bytes(data), urgency.urgent))
-        }
+        override fun onSendCallMessageToAdhocGroup(data: ByteArray, urgency: CallMessageUrgency, until: Instant, people: Map<UUID, ByteArray>) =
+            report(Heard.Says(null, null, Bytes(data), urgency.urgent, vouched = Vouched(until.toEpochMilli(), people.entries.associate { (id, word) -> id.toString() to Bytes(word) })))
 
         override fun onSendHttpRequest(request: Long, url: String, method: CallManager.HttpMethod, headers: List<HttpHeader>?, body: ByteArray?) =
             report(Heard.Asks(request, method.name, url, headers.orEmpty().map { it.name to it.value }, body))

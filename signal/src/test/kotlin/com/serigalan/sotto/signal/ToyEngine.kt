@@ -11,9 +11,14 @@ import com.serigalan.sotto.core.Heard.Moves.What
 import com.serigalan.sotto.core.Heard.Room.Connected
 import com.serigalan.sotto.core.Heard.Room.Joined
 import com.serigalan.sotto.core.HttpAnswer
+import com.serigalan.sotto.core.LinkAnswer
+import com.serigalan.sotto.core.LinkEngine
+import com.serigalan.sotto.core.LinkState
 import com.serigalan.sotto.core.Relay
 import com.serigalan.sotto.core.Sender
 import kotlin.random.Random
+import org.signal.libsignal.zkgroup.calllinks.CallLinkPublicParams
+import org.signal.libsignal.zkgroup.calllinks.CreateCallLinkCredentialPresentation
 
 /** Where the voices of groups meet, made up for the tests. */
 internal class ToyRooms {
@@ -22,6 +27,9 @@ internal class ToyRooms {
     }
 
     val rooms = HashMap<String, Room>()
+
+    /** Who asks to be let in, by room. */
+    val waiting = HashMap<String, LinkedHashMap<String, ToyEngine>>()
 
     fun changed(group: String) {
         val room = rooms[group] ?: return
@@ -35,7 +43,9 @@ internal class ToyRooms {
  * Says and hears the same things as RingRTC, in the same order, but carries no sound. What the phones tell each other
  * directly once they are connected goes along as another route here.
  */
-internal class ToyEngine(val aci: String, private val device: Int, private val rooms: ToyRooms, private val report: (Heard) -> Unit) : CallEngine {
+internal class ToyEngine(val aci: String, private val device: Int, private val server: FakeSignal, private val report: (Heard) -> Unit) : CallEngine {
+    private val rooms get() = server.rooms
+
     private class One(val number: Long, val aci: String, val outgoing: Boolean, var device: Int? = null)
 
     private var one: One? = null
@@ -142,15 +152,16 @@ internal class ToyEngine(val aci: String, private val device: Int, private val r
     }
 
     override fun prove(proof: Bytes) {
+        val first = !proved
         proved = proof.size > 0
-        report(Heard.Room(Connected.YES, Joined.NO))
+        if (first) report(Heard.Room(Connected.YES, Joined.NO))
     }
 
     override fun members(members: List<Pair<String, Bytes>>) {
         this.members = members.map { it.first }
     }
 
-    override fun enter() {
+    private fun enterRoom() {
         val group = group!!
         check(proved && aci in members) { "not let in" }
         inside = true
@@ -162,7 +173,7 @@ internal class ToyEngine(val aci: String, private val device: Int, private val r
 
     fun sees(room: ToyRooms.Room, people: List<String>) {
         report(Heard.Speakers(room.inside.entries.filter { it.key !== this }.map { (other, muted) -> Triple(other.device.toLong(), other.aci, muted) }))
-        report(Heard.Inside(room.era, room.creator, people, emptyList()))
+        report(Heard.Inside(room.era, room.creator, people, waiting.keys.toList()))
     }
 
     override fun muteThere(on: Boolean) {
@@ -176,7 +187,13 @@ internal class ToyEngine(val aci: String, private val device: Int, private val r
         report(Heard.Says(null, group, Bytes("ring $ring".encodeToByteArray()), urgent = true))
     }
 
+    val heard = ArrayList<String>()
+
     override fun message(from: Sender, data: Bytes, age: Long) {
+        if (link != null) {
+            heard += data.array.decodeToString()
+            return
+        }
         val (what, ring) = data.array.decodeToString().split(' ')
         val number = ring.toLong()
         val room = rooms.rooms.entries.find { numberOf(it.value.era) == number }?.key ?: rings[number] ?: return
@@ -205,6 +222,86 @@ internal class ToyEngine(val aci: String, private val device: Int, private val r
     }
 
     override fun numberOf(era: String): Long = era.hashCode().toLong()
+
+    // With a link. The server knows it by what follows from its key.
+    private var link: Bytes? = null
+    private var host = false
+
+    override fun openLink(key: Bytes, admin: Bytes?, pass: Bytes, endorser: Bytes) {
+        val call = server.groups.links.getValue(key)
+        call.inside[aci] = server.groups.whoIs(pass, call.public)
+        link = key
+        host = admin != null
+        check(!host || admin == call.admin) { "not the host" }
+        open("link $key")
+        prove(pass)
+        members(listOf(aci to pass))
+    }
+
+    /** Until the host lets them in, those who asked wait outside. */
+    private val waiting get() = rooms.waiting.getOrPut(group!!) { LinkedHashMap() }
+
+    override fun enter() {
+        val key = link ?: return enterRoom()
+        if (server.groups.links.getValue(key).asks && !host) {
+            waiting[aci] = this
+            report(Heard.Room(Connected.YES, Joined.WAITING))
+            rooms.changed(group!!)
+        } else enterRoom()
+    }
+
+    override fun admit(aci: String, yes: Boolean) {
+        val other = waiting.remove(aci) ?: return
+        if (yes) other.enterRoom() else other.report(Heard.RoomEnds(Heard.Why.NOT_LET_IN))
+        rooms.changed(group!!)
+    }
+
+    override fun remove(device: Long) {
+        val room = rooms.rooms.getValue(group!!)
+        val other = room.inside.keys.first { it.device.toLong() == device && it !== this }
+        room.inside -= other
+        other.report(Heard.RoomEnds(Heard.Why.REMOVED))
+        rooms.changed(group!!)
+    }
+
+    /** As RingRTC does with the keys for the sound: says something to everyone Signal vouches for. */
+    fun sayToAll(text: String) = report(Heard.Says(null, null, Bytes(text.encodeToByteArray()), urgent = false, vouched = server.groups.vouch(server.groups.links.getValue(link!!), aci)))
+
+    override val links = object : LinkEngine {
+        private val all get() = server.groups.links
+        override fun newKey() = Bytes(Random.nextBytes(16))
+        override fun newAdminKey() = Bytes(Random.nextBytes(32))
+        override fun roomOf(key: Bytes) = Bytes(java.security.MessageDigest.getInstance("SHA-256").digest(key.array))
+        override fun write(key: Bytes) = key.array.joinToString("") { "%02x".format(it) }
+        override fun parse(text: String): Bytes? = if (text.length != 32) null else Bytes(text.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+        private fun answer(key: Bytes) = all[key]?.let { LinkAnswer.Is(LinkState(it.name, it.asks, 1_900_000_000_000)) } ?: LinkAnswer.Not.THERE
+
+        /** Whoever wants to change a link needs both the pass and the key of its owner. */
+        private fun change(key: Bytes, admin: Bytes, pass: Bytes, what: (FakeGroups.LinkCall) -> Unit): LinkAnswer {
+            val call = all[key] ?: return LinkAnswer.Not.THERE
+            server.groups.whoIs(pass, call.public)
+            if (admin != call.admin) return LinkAnswer.Not.ALLOWED
+            what(call)
+            return answer(key)
+        }
+
+        override suspend fun read(key: Bytes, pass: Bytes): LinkAnswer {
+            all[key]?.let { server.groups.whoIs(pass, it.public) }
+            return answer(key)
+        }
+
+        override suspend fun create(key: Bytes, admin: Bytes, ticket: Pair<Bytes, Bytes>, asks: Boolean): LinkAnswer {
+            val public = CallLinkPublicParams(ticket.second.array)
+            CreateCallLinkCredentialPresentation(ticket.first.array).verify(roomOf(key).array, server.now(), server.groups.generic, public)
+            all[key] = FakeGroups.LinkCall(roomOf(key), public, admin, asks)
+            return answer(key)
+        }
+
+        override suspend fun rename(key: Bytes, admin: Bytes, pass: Bytes, name: String) = change(key, admin, pass) { it.name = name }
+        override suspend fun setAsks(key: Bytes, admin: Bytes, pass: Bytes, asks: Boolean) = change(key, admin, pass) { it.asks = asks }
+        override suspend fun delete(key: Bytes, admin: Bytes, pass: Bytes) = change(key, admin, pass) { all -= key } == LinkAnswer.Not.THERE
+        override suspend fun count(key: Bytes, pass: Bytes): Int? = rooms.rooms["link $key"]?.inside?.size ?: 0
+    }
 
     private companion object {
         val NOTHING = Bytes(ByteArray(0))

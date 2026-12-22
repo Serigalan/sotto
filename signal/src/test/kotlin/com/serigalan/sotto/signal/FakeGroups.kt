@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.signal
 
+import com.serigalan.sotto.core.Bytes
 import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.Vouched
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Base64
@@ -14,9 +16,14 @@ import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.signal.libsignal.protocol.ServiceId
+import org.signal.libsignal.zkgroup.GenericServerSecretParams
 import org.signal.libsignal.zkgroup.ServerSecretParams
 import org.signal.libsignal.zkgroup.auth.AuthCredentialPresentation
 import org.signal.libsignal.zkgroup.auth.ServerZkAuthOperations
+import org.signal.libsignal.zkgroup.calllinks.CallLinkAuthCredentialPresentation
+import org.signal.libsignal.zkgroup.calllinks.CallLinkAuthCredentialResponse
+import org.signal.libsignal.zkgroup.calllinks.CallLinkPublicParams
+import org.signal.libsignal.zkgroup.calllinks.CreateCallLinkCredentialRequest
 import org.signal.libsignal.zkgroup.groups.GroupPublicParams
 import org.signal.libsignal.zkgroup.groups.UuidCiphertext
 import org.signal.libsignal.zkgroup.groupsend.GroupSendDerivedKeyPair
@@ -63,7 +70,10 @@ internal class FakeGroups(private val clock: Clock) {
         val passes = (0..6L).map { today.plus(it, ChronoUnit.DAYS) }.map { day ->
             """{"redemptionTime":${day.epochSecond},"credential":"${Base64.getEncoder().encodeToString(ServerZkAuthOperations(secret).issueAuthCredentialWithPniZkc(id, number, day).serialize())}"}"""
         }
-        return """{"credentials":[${passes.joinToString(",")}]}"""
+        val forLinks = (0..6L).map { today.plus(it, ChronoUnit.DAYS) }.map { day ->
+            """{"redemptionTime":${day.epochSecond},"credential":"${Base64.getEncoder().encodeToString(CallLinkAuthCredentialResponse.issueCredential(id, day, generic).serialize())}"}"""
+        }
+        return """{"credentials":[${passes.joinToString(",")}],"callLinkAuthCredentials":[${forLinks.joinToString(",")}]}"""
     }
 
     /** What the chat server hands out for a profile it knows. */
@@ -73,6 +83,37 @@ internal class FakeGroups(private val clock: Clock) {
         val now = Instant.ofEpochMilli(clock.now())
         val response = ServerZkProfileOperations(secret).issueExpiringProfileKeyCredential(context.request, aci, key.getCommitment(aci), now.truncatedTo(ChronoUnit.DAYS).plus(7, ChronoUnit.DAYS))
         return operations.receiveExpiringProfileKeyCredential(context, response, now)
+    }
+
+    /** What call links are proved with. */
+    val generic: GenericServerSecretParams = GenericServerSecretParams.generate()
+
+    /** The calls behind links, by their public side: the name as it was given, whether one has to be let in, and who is there. */
+    class LinkCall(val room: Bytes, val public: CallLinkPublicParams, val admin: Bytes, var asks: Boolean) {
+        var name = ""
+        val inside = LinkedHashMap<String, UuidCiphertext>()
+    }
+
+    val links = HashMap<Bytes, LinkCall>()
+
+    /** Who someone is to the call behind a link, if their pass is good. */
+    fun whoIs(pass: Bytes, public: CallLinkPublicParams): UuidCiphertext =
+        CallLinkAuthCredentialPresentation(pass.array).apply { verify(Instant.ofEpochMilli(clock.now()), generic, public) }.userId
+
+    fun linkTicket(wish: String, aci: String): String {
+        val day = Instant.ofEpochMilli(clock.now()).truncatedTo(ChronoUnit.DAYS)
+        val request = CreateCallLinkCredentialRequest(Base64.getDecoder().decode(wish))
+        val response = request.issueCredential(ServiceId.Aci.parseFromString(aci), day, generic)
+        return """{"redemptionTime":${day.epochSecond},"credential":"${Base64.getEncoder().encodeToString(response.serialize())}"}"""
+    }
+
+    /** The word of the server for everyone in a call, as RingRTC hands it on to one of them. */
+    fun vouch(call: LinkCall, me: String): Vouched {
+        val end = Instant.ofEpochMilli(clock.now()).truncatedTo(ChronoUnit.DAYS).plus(2, ChronoUnit.DAYS)
+        val all = call.inside.entries.toList()
+        val answer = GroupSendEndorsementsResponse.issue(all.map { it.value }, GroupSendDerivedKeyPair.forExpiration(end, secret))
+        val words = answer.receive(all.map { it.value }, call.inside.getValue(me), Instant.ofEpochMilli(clock.now()), parameters).endorsements
+        return Vouched(end.toEpochMilli(), all.zip(words).filter { it.first.key != me }.associate { (one, word) -> one.key to Bytes(word.serialize()) })
     }
 
     /** Whoever writes to many at once has to show the word of this server for all of them. */

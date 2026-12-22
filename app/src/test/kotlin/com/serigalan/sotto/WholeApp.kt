@@ -2,6 +2,7 @@
 package com.serigalan.sotto
 
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import java.io.File
 import org.junit.Rule
+import org.robolectric.Shadows.shadowOf
 
 /** The whole app as a finger uses it: activity, navigation, pages and database, but no connection. */
 @OptIn(ExperimentalTestApi::class)
@@ -57,6 +59,12 @@ abstract class WholeApp {
     protected fun retype(text: String, field: Int = 0) = rule.onAllNodes(hasSetTextAction())[field].run {
         performTextClearance()
         performTextInput(text)
+    }
+
+    /** Waits for something that is not on the display. Meanwhile the main thread has to go on with what others leave to it. */
+    protected fun until(done: () -> Boolean) = rule.waitUntil(10_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        done()
     }
 
     /** Turns to the next page of a list. */

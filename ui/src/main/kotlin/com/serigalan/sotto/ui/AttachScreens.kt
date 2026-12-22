@@ -83,13 +83,13 @@ fun ForwardScreen(messages: List<PickUi>, picked: Set<Long>, start: Int, onBack:
     }
 }
 
-/** Where to forward messages to. */
+/** The chats something is to be sent to, such as messages from another chat. */
 @Composable
-fun ForwardToScreen(
-    chats: List<PickUi>, picked: Set<Long>, messages: Int, search: String, onSearch: (String) -> Unit,
+fun SendToScreen(
+    title: String, subtitle: String?, chats: List<PickUi>, picked: Set<Long>, search: String, onSearch: (String) -> Unit,
     onBack: () -> Unit, onPick: (Long, Boolean) -> Unit, onSend: () -> Unit,
 ) {
-    Screen(stringResource(R.string.forward_to), onBack, pluralStringResource(R.plurals.forward_count, messages, messages), foot = {
+    Screen(title, onBack, subtitle, foot = {
         PrimaryButton(stringResource(R.string.send), onSend, Modifier.fillMaxWidth().padding(16.dp), enabled = picked.isNotEmpty())
     }) {
         Column {

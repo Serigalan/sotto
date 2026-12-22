@@ -4,6 +4,7 @@ package com.serigalan.sotto.signal
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Key
+import com.serigalan.sotto.core.KnownLink
 import com.serigalan.sotto.core.News
 import com.serigalan.sotto.core.ReadAgain
 import com.serigalan.sotto.core.Shared
@@ -130,6 +131,7 @@ internal class AccountStorage(private val service: Service, private val http: Ht
         val now = clock.now()
         for (record in all.records.values) record.contact?.let { adopt(StorageRecords.contact(it)) }
         for (record in all.records.values) record.groupV2?.let(StorageRecords::group)?.let { adopt(it, now) }
+        for (record in all.records.values) record.callLink?.takeIf { it.rootKey.size > 0 }?.let { adopt(KnownLink(it.rootKey.kept(), it.adminPasskey.takeIf { key -> key.size > 0 }?.kept(), it.deletedAtTimestampMs), now) }
         all.records.values.firstNotNullOfOrNull { it.account }?.let { adopt(StorageRecords.account(it)) }
         this[VERSION] = all.manifest.version
     }
@@ -147,10 +149,12 @@ internal class AccountStorage(private val service: Service, private val http: Ht
                 val contact = record.contact
                 val group = record.groupV2
                 val account = record.account
+                val link = record.callLink
                 val new = when {
                     contact != null -> rowOf(contact)?.takeIf { left.remove(Shared.person(it.id)) }?.let { StorageRecord(contact = changed(contact, it.id)) }
                     group != null -> groupId(group.masterKey.toByteArray())?.takeIf { left.remove(Shared.group(it)) }?.let { StorageRecord(groupV2 = changed(group, it)) }
                     account != null && left.remove(Shared.ACCOUNT) -> StorageRecord(account = changed(account))
+                    link != null -> callLinkQueries.linkByKey(link.rootKey.base64()).executeAsOneOrNull()?.takeIf { left.remove(Shared.link(it.key)) }?.let { StorageRecord(callLink = changed(it)) }
                     else -> null
                 }
                 if (new != null && new != record) add(New(name.type, new, name))
@@ -159,6 +163,8 @@ internal class AccountStorage(private val service: Service, private val http: Ht
                 val person = Shared.personIn(what)?.let { personQueries.byId(it).executeAsOneOrNull() }?.takeIf { it.aci != null || it.pni != null }
                 val group = Shared.groupIn(what)?.let { grpQueries.byId(it).executeAsOneOrNull() }
                 if (person != null) add(New(ManifestRecord.Identifier.Type.CONTACT, StorageRecord(contact = changed(ContactRecord(), person.id)), null))
+                val link = Shared.linkIn(what)?.let { callLinkQueries.linkByKey(it).executeAsOneOrNull() }
+                if (link != null) add(New(ManifestRecord.Identifier.Type.CALL_LINK, StorageRecord(callLink = changed(link)), null))
                 if (group != null) add(New(ManifestRecord.Identifier.Type.GROUPV2, StorageRecord(groupV2 = changed(GroupV2Record(masterKey = group.master_key.toByteString()), group.id)), null))
             }
         }
@@ -180,6 +186,6 @@ internal class AccountStorage(private val service: Service, private val http: Ht
         private const val AT_ONCE = 1000
         private const val TRIES = 4
         private const val CONFLICT = 409
-        private val WANTED = setOf(ManifestRecord.Identifier.Type.CONTACT, ManifestRecord.Identifier.Type.GROUPV2, ManifestRecord.Identifier.Type.ACCOUNT)
+        private val WANTED = setOf(ManifestRecord.Identifier.Type.CONTACT, ManifestRecord.Identifier.Type.GROUPV2, ManifestRecord.Identifier.Type.ACCOUNT, ManifestRecord.Identifier.Type.CALL_LINK)
     }
 }

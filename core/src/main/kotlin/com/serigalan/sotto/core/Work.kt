@@ -77,6 +77,14 @@ sealed interface Work {
         override val lane get() = "group:$group"
     }
 
+    /** What the server knows of a link another device told us of. */
+    @Serializable
+    @SerialName("call-link")
+    data class ReadLink(val key: String) : Work {
+        override val kind get() = JobKind.READ_LINK
+        override val lane get() = "links"
+    }
+
     /** Contacts, pins and the like as the account keeps them for all its devices. */
     @Serializable
     @SerialName("storage")
@@ -205,6 +213,11 @@ sealed interface News {
     @Serializable
     @SerialName("called")
     data class Called(val call: Long, val aci: String?, val group: String?, val outgoing: Boolean, val accepted: Boolean, val at: Long) : News
+
+    /** A link to a call was made or used here. */
+    @Serializable
+    @SerialName("link")
+    data class LinkKept(val key: String) : News
 
     @Serializable
     @SerialName("ask")

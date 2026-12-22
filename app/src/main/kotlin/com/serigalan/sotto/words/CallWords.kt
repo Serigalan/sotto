@@ -17,7 +17,7 @@ import com.serigalan.sotto.ui.SpeakerUi
 fun SottoDb.nameOf(partner: Partner, words: Words): String = when (partner) {
     is Partner.Person -> Names(this, words).of(partner.person)
     is Partner.Group -> Names(this, words).chat(null, grpQueries.byId(partner.id).executeAsOneOrNull()?.title)
-    is Partner.Link -> words.text(R.string.incoming_call_somebody)
+    is Partner.Link -> callLinkQueries.linkByKey(partner.key).executeAsOneOrNull()?.name.orEmpty().ifEmpty { words.text(R.string.incoming_call_somebody) }
 }
 
 /** A call as its page shows it. The [name] was looked up when it began. */

@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import com.serigalan.kompakt.kit.AppFrame
 import com.serigalan.kompakt.kit.KompaktTheme
 import com.serigalan.kompakt.kit.LocalOverlays
+import com.serigalan.kompakt.kit.rememberAsk
 import com.serigalan.sotto.core.Call
 import com.serigalan.sotto.core.CallStage
 import com.serigalan.sotto.device.CallService
@@ -39,6 +40,7 @@ import com.serigalan.sotto.ui.R
 import com.serigalan.sotto.ui.RouteUi
 import com.serigalan.sotto.ui.RoutesScreen
 import com.serigalan.sotto.ui.Shown
+import com.serigalan.sotto.ui.SpeakerUi
 import com.serigalan.sotto.words.callUi
 import com.serigalan.sotto.words.nameOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -109,6 +111,7 @@ class CallActivity : ComponentActivity() {
         val routes by parts.sound.routes.collectAsStateWithLifecycle()
         var choosing by remember { mutableStateOf(false) }
         val overlays = LocalOverlays.current
+        val ask = rememberAsk()
         LaunchedEffect(Unit) { refused.collect { overlays.tell(parts.words.text(R.string.call_needs_microphone)) } }
         BackHandler { if (choosing) choosing = false else leave() }
         val now = ui ?: return
@@ -126,6 +129,8 @@ class CallActivity : ComponentActivity() {
             override fun accept() = this@CallActivity.accept()
             override fun hangUp() = parts.calling.hangUp()
             override fun mute(on: Boolean) = parts.calling.mute(on)
+            override fun admit(person: Long, yes: Boolean) = parts.calling.admit(person, yes)
+            override fun remove(speaker: SpeakerUi) = ask(parts.words.text(R.string.ask_remove, speaker.name), parts.words.text(R.string.remove)) { parts.calling.remove(speaker.device) }
             override fun speaker(on: Boolean) = parts.sound.loud(on)
             override fun routes() {
                 choosing = true

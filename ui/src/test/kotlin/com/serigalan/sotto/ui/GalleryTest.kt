@@ -132,7 +132,7 @@ class GalleryTest : ScreenTest() {
         shot("84-voters") { VotersScreen(votes.options[0], {}) }
         val messages = (1..9L).map { PickUi(it, if (it % 2 == 0L) "Ja $it" else "Bleibt es beim Spaziergang morgen früh um zehn?", "Ada · 09:1$it") }
         shot("85-forward") { ForwardScreen(messages, setOf(7), 6, {}, { _, _ -> }, {}) }
-        shot("86-forward-to") { ForwardToScreen(listOf("Ada Lovelace", "Lesekreis", "Notiz an mich", "Clara Schumann", "Familie", "Felix Klein", "Emmy Noether").mapIndexed { i, n -> PickUi(i.toLong(), n, null) }, setOf(1), 2, "", {}, {}, { _, _ -> }, {}) }
+        shot("86-forward-to") { SendToScreen("Weiterleiten an", "2 Nachrichten", listOf("Ada Lovelace", "Lesekreis", "Notiz an mich", "Clara Schumann", "Familie", "Felix Klein", "Emmy Noether").mapIndexed { i, n -> PickUi(i.toLong(), n, null) }, setOf(1), "", {}, {}, { _, _ -> }, {}) }
         shot("87-place") { PlaceScreen(PlaceUi.Found(Place(52.5, 13.4), 12, true), {}, {}, {}, {}) }
         shot("88-place-searching") { PlaceScreen(PlaceUi.Searching(15), {}, {}, {}, {}) }
         shot("89-place-off") { PlaceScreen(PlaceUi.Off, {}, {}, {}, {}) }
@@ -162,7 +162,7 @@ class GalleryTest : ScreenTest() {
         shot("58-safety") { SafetyNumberScreen(SafetyUi("Ada Lovelace", "1234567890".repeat(6), false), {}, {}, {}) }
         shot("58-safety-code") { CodeScreen("Code zum Vergleichen", "Ada Lovelace", "x".repeat(70), {}) }
         shot("58-safety-none") { SafetyNumberScreen(SafetyUi("Ada Lovelace", null, false), {}, {}, {}) }
-        shot("59-create") { CreateScreen({}, {}, {}, {}, {}) }
+        shot("59-create") { CreateScreen({}, {}, {}, {}, {}, {}) }
         shot("59-find-username") { FindUsernameScreen("ada.42", SaveUi(trouble = "ada.42 nutzt Signal nicht."), {}, {}, {}) }
         shot("59-find-number") { FindNumberScreen("0151 5550100", COUNTRIES.first { it.region == "DE" }, SaveUi(), {}, {}, {}, {}) }
         shot("59-country") { CountryScreen(COUNTRIES.first { it.region == "DE" }, "", {}, {}, {}) }
@@ -200,6 +200,13 @@ class GalleryTest : ScreenTest() {
         shot("83-group-alone") { CallScreen(CallUi("Lesekreis", "0:03 · 1 im Anruf", CallUi.Phase.ON, speakers = emptyList(), route = RouteUi.Kind.BLUETOOTH, manyRoutes = true), CallActions()) }
         shot("84-host") { CallScreen(CallUi("Sonntagsrunde", "1:08 · 4 im Anruf", CallUi.Phase.ON, speakers = people.map { it.copy(canRemove = true) }, asking = AskingUi(9, "Emmy Noether", 2)), CallActions()) }
         shot("84-waiting") { CallScreen(CallUi("Sonntagsrunde", "Wartet auf Einlass", CallUi.Phase.ON, speakers = emptyList(), notice = "Du trittst bei, sobald dich jemand hereinlässt."), CallActions()) }
+        shot("87-links") { CallLinksScreen(listOf(CallLinkLine("Sonntagsrunde", "Genehmigung erforderlich"), CallLinkLine("Signal-Anruf", "Jeder mit Link · Gast")), {}, {}, {}, {}) }
+        shot("87-link-new") { NewCallLinkScreen(SaveUi(), {}, { _, _ -> }) }
+        shot("87-link-enter") { EnterCallLinkScreen("", SaveUi(trouble = "Das ist kein Anruflink."), {}, {}, {}, {}) }
+        shot("88-link") { CallLinkScreen(CallLinkUi("Sonntagsrunde", "Genehmigung erforderlich · 2 im Anruf", asks = true, ours = true, kept = true), CallLinkActions()) }
+        turn()
+        shot("88-link-2")
+        shot("88-link-guest") { CallLinkScreen(CallLinkUi("Sonntagsrunde", "Genehmigung erforderlich", asks = true, ours = false, kept = false), CallLinkActions()) }
         shot("85-routes") { RoutesScreen(listOf(RouteUi(1, RouteUi.Kind.PHONE, "Telefon"), RouteUi(2, RouteUi.Kind.SPEAKER, "Lautsprecher"), RouteUi(3, RouteUi.Kind.BLUETOOTH, "Kopfhörer Pro")), 3, {}, {}) }
         shot("86-running") { ChatScreen(group.copy(running = "Grace, Clara, David, Emmy"), remember { ChatPlace() }, remember { ComposerState() }, ChatActions()) }
     }
@@ -232,7 +239,7 @@ class GalleryTest : ScreenTest() {
     }
 
     @Test fun settings() {
-        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}, {}) }
+        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}, {}, {}) }
         shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", false, "Verbunden"), {}, {}, {}) }
         shot("42-connection") { ConnectionScreen(ConnectionUi("Verbunden", "09:41", "2", false), {}, {}, {}) }
         shot("43-log") { LogScreen(listOf(FactUi("09:41", "Verbunden"), FactUi("09:40", "Netz gewechselt")), {}, {}) }

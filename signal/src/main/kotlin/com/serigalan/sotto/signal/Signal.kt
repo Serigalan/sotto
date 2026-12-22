@@ -77,14 +77,15 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     /** How far taking over the messages of the main device is; null when there is nothing to take over. */
     val history: StateFlow<HistoryStep?> get() = old.step
     val opener: Opener = EnvelopeOpener(clock, CertificateValidator(Servers.senderRoots))
-    val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock, server)
+    private val office = PostOffice(service, store, Certificate(service, store, clock), clock, server)
+    val post: Post get() = office
 
     // Each of these works while there is a connection, or not at all.
     val groups: GroupEditing = GroupEditor(service, server, store, clock) { worked() }
     val finding: Finding = Finder(service, store)
     val profile: ProfileEditing = ProfileEditor(service, store, clock) { worked() }
     val safety: SafetyNumbers = Fingerprints(store, profiles)
-    val calls: CallLine = CallPost(service, http, server, store)
+    val calls: CallLine = CallPost(service, http, server, store, office)
     val uploads: Uploads get() = loader
     val linking: Linking = Provisioning(
         connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },

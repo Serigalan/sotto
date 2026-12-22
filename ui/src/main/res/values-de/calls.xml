@@ -43,4 +43,24 @@
     <string name="group_call_missed">Verpasster Gruppenanruf</string>
     <string name="ongoing_call">Anruf</string>
     <string name="call_already">Beende zuerst den anderen Anruf.</string>
+    <string name="call_links">Anruflinks</string>
+    <string name="call_link_new">Anruflink erstellen</string>
+    <string name="call_link_open">Anruflink öffnen</string>
+    <string name="call_link_wrong">Das ist kein Anruflink.</string>
+    <string name="call_link_gone">Dieser Anruflink gilt nicht mehr.</string>
+    <string name="call_link_asks">Genehmigung erforderlich</string>
+    <string name="call_link_free">Jeder mit Link</string>
+    <string name="call_link_guest">%1$s · Gast</string>
+    <string name="call_link_people">%2$d im Anruf · %1$s</string>
+    <string name="call_link_send">In einem Chat senden</string>
+    <string name="call_link_send_to">Link senden an</string>
+    <string name="call_link_sent">Link gesendet</string>
+    <string name="call_link_delete">Link löschen</string>
+    <string name="call_link_forget">Aus der Liste entfernen</string>
+    <string name="ask_link_delete">Link löschen?</string>
+    <string name="ask_link_delete_text">Niemand kann ihn dann noch nutzen.</string>
+    <string name="call_name">Anrufname</string>
+    <string name="call_name_optional">Anrufname (optional)</string>
+    <string name="paste">Einfügen</string>
+    <string name="open">Öffnen</string>
 </resources>

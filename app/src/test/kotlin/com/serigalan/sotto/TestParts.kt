@@ -14,6 +14,8 @@ import com.serigalan.sotto.core.GroupRef
 import com.serigalan.sotto.core.GroupResult
 import com.serigalan.sotto.core.Heard
 import com.serigalan.sotto.core.HttpAnswer
+import com.serigalan.sotto.core.LinkAnswer
+import com.serigalan.sotto.core.LinkEngine
 import com.serigalan.sotto.core.ProfileEditing
 import com.serigalan.sotto.core.ProfileResult
 import com.serigalan.sotto.core.Relay
@@ -131,7 +133,7 @@ class TestParts(app: App, store: Store) : Parts(app, store) {
     }
 
     /** What the calling engine was told, and the way to report something in its name. */
-    val told = ArrayList<String>()
+    val told = java.util.concurrent.CopyOnWriteArrayList<String>()
     lateinit var report: (Heard) -> Unit
 
     override fun callEngine(report: (Heard) -> Unit): CallEngine = object : CallEngine {
@@ -185,6 +187,26 @@ class TestParts(app: App, store: Store) : Parts(app, store) {
         override fun declineRing(group: String, ring: Long) = Unit
         override fun peek(group: String, proof: Bytes, members: List<Pair<String, Bytes>>) = Unit
         override fun numberOf(era: String) = era.hashCode().toLong()
+
+        override fun openLink(key: Bytes, admin: Bytes?, pass: Bytes, endorser: Bytes) = Unit
+        override fun admit(aci: String, yes: Boolean) = Unit
+        override fun remove(device: Long) = Unit
+        override val links: LinkEngine get() = links()
+    }
+
+    /** What a link holds is told; asking about it would need a connection. */
+    private fun links() = object : LinkEngine {
+        override fun newKey() = Bytes(ByteArray(16) { 1 })
+        override fun newAdminKey() = Bytes(ByteArray(32) { 2 })
+        override fun roomOf(key: Bytes) = key
+        override fun write(key: Bytes) = "bcdf-ghkm"
+        override fun parse(text: String) = if (text == "bcdf-ghkm") newKey() else null
+        override suspend fun read(key: Bytes, pass: Bytes) = LinkAnswer.Not.FAILED
+        override suspend fun create(key: Bytes, admin: Bytes, ticket: Pair<Bytes, Bytes>, asks: Boolean) = LinkAnswer.Not.FAILED
+        override suspend fun rename(key: Bytes, admin: Bytes, pass: Bytes, name: String) = LinkAnswer.Not.FAILED
+        override suspend fun setAsks(key: Bytes, admin: Bytes, pass: Bytes, asks: Boolean) = LinkAnswer.Not.FAILED
+        override suspend fun delete(key: Bytes, admin: Bytes, pass: Bytes) = false
+        override suspend fun count(key: Bytes, pass: Bytes): Int? = null
     }
 
     companion object {

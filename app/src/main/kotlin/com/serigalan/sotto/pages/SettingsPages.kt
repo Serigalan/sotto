@@ -60,6 +60,7 @@ class SettingsPage(parts: Parts) : Page(parts) {
         onPrivacy = { nav.open(PrivacyPage(parts)) },
         onNotifications = { nav.open(NotificationsPage(parts)) },
         onChats = { nav.open(ChatSettingsPage(parts)) },
+        onLinks = { nav.open(CallLinksPage(parts)) },
         onAbout = { nav.open(AboutPage(parts)) },
     )
 }

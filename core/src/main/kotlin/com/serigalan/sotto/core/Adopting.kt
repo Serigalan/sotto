@@ -29,6 +29,9 @@ class KnownContact(
 
 class KnownGroup(val group: GroupRef, val blocked: Boolean, val archived: Boolean, val markedUnread: Boolean, val mutedUntil: Long)
 
+/** A link to a call; when it was deleted, only that is known. */
+class KnownLink(val key: Bytes, val admin: Bytes?, val deletedAt: Long)
+
 /** What the account keeps about itself; the pins are people by ACI and groups by id, in order. */
 class KnownAccount(
     val givenName: String,
@@ -80,6 +83,18 @@ fun SottoDb.adopt(known: KnownGroup, now: Long): Long {
     }
     if (grpQueries.byId(known.group.id).executeAsOne().revision < 0) todo(Work.ReadGroup(known.group.id), now, once = true)
     return chat
+}
+
+fun SottoDb.adopt(link: KnownLink, now: Long) {
+    val name = link.key.base64()
+    if (isShared(Shared.link(name))) return
+    val row = callLinkQueries.linkByKey(name).executeAsOneOrNull()
+    if (link.deletedAt > 0) {
+        if (row != null && row.deleted_at == 0L) callLinkQueries.deleteLink(link.deletedAt, name)
+        return
+    }
+    if (row == null) callLinkQueries.addLink(name, link.admin?.array, now) else if (link.admin != null) callLinkQueries.setAdmin(link.admin.array, name)
+    if (row == null || row.expires_at == 0L) todo(Work.ReadLink(name), now, once = true)
 }
 
 private fun SottoDb.adoptFlags(chat: Long, archived: Boolean, markedUnread: Boolean, mutedUntil: Long) {

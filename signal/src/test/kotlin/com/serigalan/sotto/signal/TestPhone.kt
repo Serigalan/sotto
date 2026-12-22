@@ -68,7 +68,7 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     private val folder = java.nio.file.Files.createTempDirectory("phone").toFile()
     val media = MediaFiles(File(folder, "media"))
     private val loader = Loader(service, Files(Http("test", OkHttpClient())) { server.files.address }, media, store, clock, File(folder, "work"))
-    private val groupServer = GroupServer(service, Http("test", OkHttpClient()), store, clock, server.groups.parameters, server.groups.address)
+    private val groupServer = GroupServer(service, Http("test", OkHttpClient()), store, clock, server.groups.parameters, server.groups.address, server.groups.generic.publicParams)
     private val post = PostOffice(service, store, Certificate(service, store, clock), clock, groupServer.takeIf { server.crowds })
     val engine = Engine(
         store, media, EnvelopeOpener(clock, server.validator), post,
@@ -84,8 +84,8 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     /** Whether this phone talks over the mobile network. */
     var busy = false
     lateinit var voices: ToyEngine
-    val calling: Calling = Calling(store, post, CallPost(service, Http("test", OkHttpClient()), groupServer, store), clock, Times(clock), notices, { busy }, { engine.jobs.nudge() }) { report ->
-        ToyEngine(aci, number, server.rooms, report).also { voices = it }
+    val calling: Calling = Calling(store, post, CallPost(service, Http("test", OkHttpClient()), groupServer, store, post), clock, Times(clock), notices, { busy }, { engine.jobs.nudge() }) { report ->
+        ToyEngine(aci, number, server, report).also { voices = it }
     }
     val groups by lazy { GroupEditor(service, groupServer, store, clock) { engine.jobs.nudge() } }
     val finder = Finder(service, store)

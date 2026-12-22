@@ -69,7 +69,7 @@ class Store(
 }
 
 /** The tables whose changes something can wait for, by their names in the database. */
-enum class Table { ATTACHMENT, CHAT, DELIVERY, GRP, MEMBER, MESSAGE, PERSON, REACTION, SETTING, VOTE }
+enum class Table { ATTACHMENT, CALL_LINK, CHAT, DELIVERY, GRP, MEMBER, MESSAGE, PERSON, REACTION, SETTING, VOTE }
 
 private object DetailsAdapter : ColumnAdapter<Details, String> {
     override fun decode(databaseValue: String): Details = Details.of(databaseValue)

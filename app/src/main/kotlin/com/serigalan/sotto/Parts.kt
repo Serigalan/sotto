@@ -76,7 +76,7 @@ open class Parts(val app: App, val store: Store) {
     val media = MediaFiles(File(app.filesDir, "media"))
     val signal = Signal(store, media, app.clock, app.power, BuildConfig.VERSION_NAME, File(app.cacheDir, "signal"))
     private val online = signal.line.map { it == Line.ONLINE }.stateIn(scope, SharingStarted.Eagerly, false)
-    val engine = Engine(store, media, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier, signal::work)
+    val engine = Engine(store, media, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier) { if (it is Work.ReadLink) calling.links.read(it.key) else signal.work(it) }
 
     // What works only while there is a connection; tests have something else in its place.
     open val groups: GroupEditing get() = signal.groups
@@ -132,9 +132,17 @@ open class Parts(val app: App, val store: Store) {
 
     private var running: Job? = null
 
-    /** Called once: goes on with what was going on before the app was ended. */
+    private var linked = false
+    private var lost = false
+
+    /** Reads what has to be known before the first page can be made. */
+    fun prepare() = store.db.run {
+        linked = isLinked
+        lost = this[Account.SIGNED_OUT] == true
+    }
+
+    /** Called once, after [prepare]: goes on with what was going on before the app was ended. */
     fun begin() {
-        val (linked, lost) = store.db.run { isLinked to (this[Account.SIGNED_OUT] == true) }
         nav.begin(linked)
         Networks(app) { online ->
             app.journal.note(if (online) Happened.NETWORK else Happened.NO_NETWORK)

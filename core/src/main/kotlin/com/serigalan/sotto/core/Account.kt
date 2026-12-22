@@ -68,6 +68,7 @@ fun SottoDb.forgetEverything() = with(wipeQueries) {
     clearChats()
     clearGroups()
     clearPeople()
+    clearLinks()
     clearUnsaved()
     clearSettings()
 }

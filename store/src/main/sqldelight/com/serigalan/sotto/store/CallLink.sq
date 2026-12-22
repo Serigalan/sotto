@@ -1,0 +1,40 @@
+-- SPDX-License-Identifier: Apache-2.0
+import kotlin.Boolean;
+
+-- Calls anyone can join who has the link to them: our own, and those of others we took part in.
+CREATE TABLE call_link (
+  -- What the link holds, as text; everything else about the call follows from it.
+  key TEXT NOT NULL PRIMARY KEY,
+  -- Only who has this may change the link and let people in. Null for the links of others.
+  admin_key BLOB,
+  name TEXT NOT NULL DEFAULT '',
+  -- Whether whoever wants to join has to be let in.
+  asks INTEGER AS Boolean NOT NULL DEFAULT 0,
+  -- 0 until the server was asked about it, and after that the time until which it works.
+  expires_at INTEGER NOT NULL DEFAULT 0,
+  -- For the order in the list.
+  used_at INTEGER NOT NULL DEFAULT 0,
+  -- Deleted here or on another device of ours. The row stays, so that the others can be told.
+  deleted_at INTEGER NOT NULL DEFAULT 0
+);
+
+linkByKey:
+SELECT * FROM call_link WHERE key = :key;
+
+links:
+SELECT * FROM call_link WHERE deleted_at = 0 ORDER BY used_at DESC;
+
+addLink:
+INSERT OR IGNORE INTO call_link(key, admin_key, used_at) VALUES (:key, :admin_key, :used_at);
+
+setAdmin:
+UPDATE call_link SET admin_key = :admin_key WHERE key = :key;
+
+setLinkState:
+UPDATE call_link SET name = :name, asks = :asks, expires_at = :expires_at WHERE key = :key;
+
+useLink:
+UPDATE call_link SET used_at = MAX(used_at, :at), deleted_at = 0 WHERE key = :key;
+
+deleteLink:
+UPDATE call_link SET deleted_at = :at WHERE key = :key;

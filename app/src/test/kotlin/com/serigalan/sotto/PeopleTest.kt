@@ -25,7 +25,6 @@ class PeopleTest : WholeApp() {
     private val test get() = parts as TestParts
     private fun <T> read(block: SottoDb.() -> T): T = runBlocking { parts.store.read(block) }
     private fun write(block: SottoDb.() -> Unit) = runBlocking { parts.store.write(block) }
-    private fun until(done: () -> Boolean) = rule.waitUntil(10_000) { done() }
 
     /** Makes us the admin of the group there is. */
     private fun admin() = write {

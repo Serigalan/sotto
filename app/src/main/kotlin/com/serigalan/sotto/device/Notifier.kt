@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
+import android.util.Log
 import com.serigalan.sotto.App
 import com.serigalan.sotto.MainActivity
 import com.serigalan.sotto.R
@@ -141,6 +142,10 @@ class Notifier(
     override fun calling(from: Sender, person: Long, signals: CallSignals, waited: Long) = calling().received(from, person, signals, waited)
     override fun groupCall(chat: Long, era: String?) = calling().groupCalled(chat)
     override fun filesGone() = sweep()
+
+    override fun failed(error: Exception) {
+        Log.e("Sotto", "failed", error)
+    }
 
     private companion object {
         const val TAG = "chat"

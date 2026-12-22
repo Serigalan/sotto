@@ -102,6 +102,9 @@ shows while the phone is locked; there it is answered by pulling, not by tapping
 display, `CallAudio` decides where the sound comes from, and `CallService` is what Android wants to see for a microphone
 that stays open.
 
+A call with a link (`CallLinks`) is known to Signal's servers only by what follows from the key in the link. Its name and
+who has to be let in are kept there, encrypted; the list of our links is shared between our devices like contacts are.
+
 ## Staying connected
 
 The Kompakt has no push service. `ConnectionService` keeps the app alive while it is linked, and `Connection` asks

@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Everything that lives as long as the app does. It opens the database first; all else is in [Parts]. */
 open class App : Application() {
@@ -53,7 +54,7 @@ open class App : Application() {
         super.onCreate()
         Channels.create(this)
         journal.note(Happened.STARTED)
-        scope.launch(Dispatchers.IO) { open() }
+        scope.launch { open() }
     }
 
     /** The encrypted database; tests have one of their own. */
@@ -61,13 +62,19 @@ open class App : Application() {
 
     protected open fun parts(store: Store): Parts = Parts(this, store)
 
-    private fun open() {
-        opened.value = try {
-            Opening.Done(parts(store()).also { it.begin() })
+    private suspend fun open() {
+        val parts = try {
+            withContext(Dispatchers.IO) { parts(store()).also { it.prepare() } }
         } catch (e: Exception) {
             Log.e("Sotto", "cannot open the database", e)
             journal.note(Happened.FAILED)
-            Opening.Failed
+            opened.value = Opening.Failed
+            return
+        }
+        // The first page is made on the thread that draws it: Compose does not show what came to be behind its back.
+        withContext(Dispatchers.Main) {
+            parts.begin()
+            opened.value = Opening.Done(parts)
         }
     }
 
@@ -76,7 +83,7 @@ open class App : Application() {
         deleteDatabase(DATABASE)
         File(noBackupFilesDir, "database.key").delete()
         opened.value = Opening.Under
-        scope.launch(Dispatchers.IO) { open() }
+        scope.launch { open() }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

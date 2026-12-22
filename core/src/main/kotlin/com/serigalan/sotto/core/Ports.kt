@@ -70,6 +70,9 @@ interface Notices {
     fun calling(from: Sender, person: Long, signals: CallSignals, waited: Long)
     fun groupCall(chat: Long, era: String?)
     fun filesGone()
+
+    /** Something went wrong that should not have; it is only of use to whoever looks for the reason. */
+    fun failed(error: Exception) = Unit
 }
 
 /** The connection to Signal. */

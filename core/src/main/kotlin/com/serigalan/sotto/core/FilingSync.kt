@@ -45,7 +45,8 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
             }
             is VerifiedCopy -> verified(content)
             is CallCopy -> called(content)
-            is ContactsCopy, is Ask, is CallLinkCopy -> Unit
+            is CallLinkCopy -> keepLink(content)
+            is ContactsCopy, is Ask -> Unit
         }
     }
 
@@ -65,6 +66,11 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
         val result = if (copy.outgoing) CallResult.PLACED else if (accepted) CallResult.ANSWERED else CallResult.DECLINED
         db.noteCall(partner, (partner as? Partner.Person)?.person.takeIf { !copy.outgoing }, result, copy.callId, copy.at, now)
         db.chatOf(partner)?.let { chat -> after.tell { it.readElsewhere(chat) } }
+    }
+
+    private fun keepLink(copy: CallLinkCopy) {
+        db.keepLink(copy.rootKey, copy.adminKey, now)
+        filing.todo(Work.ReadLink(copy.rootKey.base64()), once = true)
     }
 
     private fun message(mark: Mark) = messages.named(db.person(mark.author), mark.sentAt).executeAsOneOrNull()

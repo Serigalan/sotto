@@ -11,10 +11,13 @@ import com.serigalan.sotto.core.chatWith
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.self
 import com.serigalan.sotto.model.Owner
+import com.serigalan.sotto.store.Call_link
 import com.serigalan.sotto.store.Person
 import com.serigalan.sotto.store.SottoDb
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.whispersystems.signalservice.internal.storage.protos.AccountRecord
+import org.whispersystems.signalservice.internal.storage.protos.CallLinkRecord
 import org.whispersystems.signalservice.internal.storage.protos.ContactRecord
 import org.whispersystems.signalservice.internal.storage.protos.GroupV2Record
 
@@ -70,6 +73,9 @@ internal object StorageRecords {
         val chat = chatQueries.byGroup(group).executeAsOne()
         return record.copy(blocked = row.blocked, whitelisted = !chat.request, archived = chat.archived, markedUnread = chat.marked_unread, mutedUntilTimestamp = chat.muted_until)
     }
+
+    fun SottoDb.changed(link: Call_link): CallLinkRecord = if (link.deleted_at > 0) CallLinkRecord(rootKey = Bytes.ofBase64(link.key).wire(), deletedAtTimestampMs = link.deleted_at)
+    else CallLinkRecord(rootKey = Bytes.ofBase64(link.key).wire(), adminPasskey = link.admin_key?.toByteString() ?: ByteString.EMPTY)
 
     fun account(record: AccountRecord) = KnownAccount(
         givenName = record.givenName, familyName = record.familyName, username = record.username,

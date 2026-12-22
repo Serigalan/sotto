@@ -8,6 +8,7 @@ import com.serigalan.sotto.core.get
 import com.serigalan.sotto.model.Standing
 import com.serigalan.sotto.store.Store
 import java.io.IOException
+import java.time.Instant
 import java.util.Base64
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,12 +18,18 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.signal.libsignal.protocol.ServiceId
+import org.signal.libsignal.zkgroup.GenericServerPublicParams
 import org.signal.libsignal.zkgroup.InvalidInputException
 import org.signal.libsignal.zkgroup.ServerPublicParams
 import org.signal.libsignal.zkgroup.VerificationFailedException
 import org.signal.libsignal.zkgroup.auth.AuthCredentialWithPni
 import org.signal.libsignal.zkgroup.auth.AuthCredentialWithPniResponse
 import org.signal.libsignal.zkgroup.auth.ClientZkAuthOperations
+import org.signal.libsignal.zkgroup.calllinks.CallLinkAuthCredential
+import org.signal.libsignal.zkgroup.calllinks.CallLinkAuthCredentialResponse
+import org.signal.libsignal.zkgroup.calllinks.CallLinkSecretParams
+import org.signal.libsignal.zkgroup.calllinks.CreateCallLinkCredentialRequestContext
+import org.signal.libsignal.zkgroup.calllinks.CreateCallLinkCredentialResponse
 import org.signal.libsignal.zkgroup.groups.GroupMasterKey
 import org.signal.libsignal.zkgroup.groups.GroupSecretParams
 import org.signal.storageservice.storage.protos.groups.ExternalGroupCredential
@@ -39,12 +46,16 @@ import org.signal.storageservice.storage.protos.groups.GroupResponse
 internal class GroupServer(
     private val service: Service, private val http: Http, private val store: Store, private val clock: Clock,
     val parameters: ServerPublicParams = Servers.groups, private val base: String = Servers.STORAGE,
+    private val generic: GenericServerPublicParams = Servers.generic,
 ) {
     private val lock = Mutex()
+
+    // By the day for which they are, in seconds.
     private val passes = HashMap<Long, AuthCredentialWithPni>()
+    private val linkPasses = HashMap<Long, CallLinkAuthCredential>()
 
     @Serializable
-    private class Passes(val credentials: List<Pass> = emptyList())
+    private class Passes(val credentials: List<Pass> = emptyList(), val callLinkAuthCredentials: List<Pass> = emptyList())
 
     @Serializable
     private class Pass(val redemptionTime: Long, val credential: String)
@@ -126,9 +137,36 @@ internal class GroupServer(
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
+    private fun today() = clock.now() / DAY * DAY / 1000
+
+    /** Shows the server for calls that some account asks about the call behind a link, but not which. */
+    suspend fun linkPass(link: CallLinkSecretParams): ByteArray? {
+        pass().or { return null }
+        val today = today()
+        return linkPasses[today]?.present(self(), Instant.ofEpochSecond(today), generic, link)?.serialize()
+    }
+
+    @Serializable
+    private class Wish(val createCallLinkCredentialRequest: String)
+
+    /** Allows to make the call [room] behind a new link. */
+    suspend fun linkTicket(room: ByteArray, link: CallLinkSecretParams): ByteArray? {
+        val context = CreateCallLinkCredentialRequestContext.forRoom(room)
+        val wish = JSON.encodeToString(Wish.serializer(), Wish(Base64.getEncoder().encodeToString(context.request.serialize())))
+        val json = service.ask("POST", "/v1/call-link/create-auth", wish).or { return null }.text
+        return try {
+            val response = CreateCallLinkCredentialResponse(Base64.getDecoder().decode(JSON.decodeFromString(Pass.serializer(), json).credential))
+            context.receiveResponse(response, self(), Instant.ofEpochMilli(clock.now()), generic).present(room, self(), generic, link).serialize()
+        } catch (_: VerificationFailedException) {
+            null
+        } catch (_: InvalidInputException) {
+            null
+        }
+    }
+
     /** The pass of today. Signal hands them out for a week. */
     private suspend fun pass(): Reply<AuthCredentialWithPni> = lock.withLock {
-        val today = clock.now() / DAY * DAY / 1000
+        val today = today()
         passes[today]?.let { return Reply.Ok(it) }
         val path = "/v1/certificate/auth/group?redemptionStartSeconds=$today&redemptionEndSeconds=${today + 7 * DAY / 1000}&v101=true"
         val json = service.ask("GET", path).or { return it }.text
@@ -138,7 +176,11 @@ internal class GroupServer(
         val aci = ServiceId.Aci.parseFromString(who.aci)
         val operations = ClientZkAuthOperations(parameters)
         try {
-            for (pass in JSON.decodeFromString(Passes.serializer(), json).credentials) {
+            val all = JSON.decodeFromString(Passes.serializer(), json)
+            for (pass in all.callLinkAuthCredentials) {
+                linkPasses[pass.redemptionTime] = CallLinkAuthCredentialResponse(Base64.getDecoder().decode(pass.credential)).receive(aci, Instant.ofEpochSecond(pass.redemptionTime), generic)
+            }
+            for (pass in all.credentials) {
                 val response = AuthCredentialWithPniResponse(Base64.getDecoder().decode(pass.credential))
                 passes[pass.redemptionTime] =
                     if (who.pni != null) operations.receiveAuthCredentialWithPniAsServiceId(aci, ServiceId.Pni.parseFromString("PNI:${who.pni}"), pass.redemptionTime, response)

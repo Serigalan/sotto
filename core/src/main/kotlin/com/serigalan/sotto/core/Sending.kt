@@ -144,6 +144,7 @@ class Sending(private val store: Store, private val post: Post, private val uplo
         is News.Changed -> ReadAgain(news.what)
         is News.Deleted -> DeletedForMe(listOf(DeletedForMe.Gone(news.person, news.group, news.marks?.map { Mark(it.first, it.second) })))
         is News.Called -> CallCopy(news.call, news.aci, news.group, null, video = false, news.outgoing, news.accepted, news.at)
+        is News.LinkKept -> callLinkQueries.linkByKey(news.key).executeAsOneOrNull()?.let { CallLinkCopy(Bytes.ofBase64(it.key), it.admin_key?.let(::Bytes)) }
         is News.Wanted -> Ask(news.what)
     }
 

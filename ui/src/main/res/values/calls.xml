@@ -43,4 +43,24 @@
     <string name="group_call_missed">Missed group call</string>
     <string name="ongoing_call">Call</string>
     <string name="call_already">End the other call first.</string>
+    <string name="call_links">Call links</string>
+    <string name="call_link_new">Create call link</string>
+    <string name="call_link_open">Open call link</string>
+    <string name="call_link_wrong">This is not a call link.</string>
+    <string name="call_link_gone">This call link no longer works.</string>
+    <string name="call_link_asks">Approval required</string>
+    <string name="call_link_free">Anyone with the link</string>
+    <string name="call_link_guest">%1$s · Guest</string>
+    <string name="call_link_people">%2$d in the call · %1$s</string>
+    <string name="call_link_send">Send in a chat</string>
+    <string name="call_link_send_to">Send link to</string>
+    <string name="call_link_sent">Link sent</string>
+    <string name="call_link_delete">Delete link</string>
+    <string name="call_link_forget">Remove from list</string>
+    <string name="ask_link_delete">Delete link?</string>
+    <string name="ask_link_delete_text">Nobody can use it any more then.</string>
+    <string name="call_name">Call name</string>
+    <string name="call_name_optional">Call name (optional)</string>
+    <string name="paste">Paste</string>
+    <string name="open">Open</string>
 </resources>

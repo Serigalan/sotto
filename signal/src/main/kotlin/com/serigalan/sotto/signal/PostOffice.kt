@@ -51,12 +51,15 @@ internal class PostOffice(
 
     private suspend fun ToWire(): ToWire = ToWire(store.read { this[Account.PROFILE_KEY] }?.wire())
 
-    override suspend fun toPerson(aci: String, content: Content, sentAt: Long, how: How): Sent {
+    override suspend fun toPerson(aci: String, content: Content, sentAt: Long, how: How): Sent = toPerson(aci, content, sentAt, how, null)
+
+    /** With [given], access that does not come from the profile of the recipient. */
+    suspend fun toPerson(aci: String, content: Content, sentAt: Long, how: How, given: Access?): Sent {
         if (content is Unopened) return complain(aci, content, sentAt)
         val proof = store.read { if (personQueries.byAci(aci).executeAsOneOrNull()?.wants_proof == true) numberProof() else null }
         val bytes = ToWire().write(content, sentAt).copy(pniSignatureMessage = proof).encode()
         val hint = if (content is Typing || content is Receipt || content is CallSignals) Hint.IMPLICIT else Hint.RESENDABLE
-        return send(aci, bytes, sentAt, how, hint, null)
+        return send(aci, bytes, sentAt, how, hint, null, given)
     }
 
     /** At once to all members this works for, and to the others one by one, side by side. */
@@ -78,9 +81,9 @@ internal class PostOffice(
         return PniSignatureMessage(pni = aciBytes(pni), signature = signature.toByteString())
     }
 
-    private suspend fun send(aci: String, bytes: ByteArray, sentAt: Long, how: How, hint: Hint, group: ByteArray?): Sent = sessions.turn(aci) {
+    private suspend fun send(aci: String, bytes: ByteArray, sentAt: Long, how: How, hint: Hint, group: ByteArray?, given: Access? = null): Sent = sessions.turn(aci) {
         val to = ServiceId.parseFromString(aci)
-        var access = sessions.accessTo(aci)
+        var access = given ?: sessions.accessTo(aci)
         repeat(TRIES) {
             val seal = if (access != null) certificate.get() else null
             val key = access
