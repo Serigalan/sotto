@@ -9,6 +9,7 @@ import com.serigalan.sotto.core.LinkStep
 import com.serigalan.sotto.core.Linking
 import com.serigalan.sotto.core.News
 import com.serigalan.sotto.core.Work
+import com.serigalan.sotto.core.forgetEverything
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.learnProfileKey
 import com.serigalan.sotto.core.person
@@ -176,8 +177,10 @@ internal class Provisioning(
     /** Between 1 and 16380, as the server demands. */
     private fun registration() = 1 + SecureRandom().nextInt(16_380)
 
-    /** Starts over with the keys, and keeps chats that are already here. */
+    /** Starts over with the keys, and keeps chats that are already here, unless they are those of another account. */
     private fun SottoDb.keep(new: NewDevice, device: Int, message: ProvisionMessage) {
+        val before = this[Account.ACI]
+        if (before != null && before != new.aci) forgetEverything()
         with(keysQueries) {
             clearIdentities()
             clearSessions()

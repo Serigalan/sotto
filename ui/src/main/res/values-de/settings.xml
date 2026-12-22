@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="account">Konto</string>
+    <string name="privacy">Privatsphäre</string>
+    <string name="about">Über</string>
+    <string name="number">Nummer</string>
+    <string name="username">Nutzername</string>
+    <string name="this_device">Dieses Gerät</string>
+    <string name="main_device">Hauptgerät</string>
+    <string name="linked_device">Gekoppeltes Gerät</string>
+    <string name="unlink">Koppelung aufheben</string>
+    <string name="ask_unlink">Koppelung aufheben?</string>
+    <string name="ask_unlink_text">Alle Nachrichten werden von diesem Telefon gelöscht. Dein Signal-Konto und deine anderen Geräte bleiben, wie sie sind.</string>
+    <string name="connection">Verbindung</string>
+    <string name="stays_connected">Mit Signal verbunden</string>
+    <string name="connected">Verbunden</string>
+    <string name="not_connected">Nicht verbunden</string>
+    <string name="signed_out">Von Signal abgemeldet. Erneut koppeln.</string>
+    <string name="outdated">Signal akzeptiert diese Version nicht mehr. Bitte aktualisiere Sotto.</string>
+    <string name="state">Zustand</string>
+    <string name="last_heard">Zuletzt von Signal gehört</string>
+    <string name="losses_today">Abbrüche in 24 Stunden</string>
+    <string name="in_background">Im Hintergrund</string>
+    <string name="allowed">Darf verbunden bleiben</string>
+    <string name="restricted">Wird vom Telefon gebremst</string>
+    <string name="log">Protokoll</string>
+    <string name="share_log">Protokoll teilen</string>
+    <string name="never">Nie</string>
+    <string name="read_receipts">Lesebestätigungen</string>
+    <string name="typing_indicators">Tippanzeigen</string>
+    <string name="block_unknown">Unbekannte blockieren</string>
+    <string name="large_text">Große Schrift</string>
+    <string name="enter_sends">Eingabetaste sendet</string>
+    <string name="volume_keys">Lautstärketasten</string>
+    <string name="off">Aus</string>
+    <string name="down_is_down">Leiser = Scrollen nach unten</string>
+    <string name="down_is_up">Leiser = Scrollen nach oben</string>
+    <string name="unread_messages">Ungelesene Nachrichten</string>
+    <string name="unread_button">Button anzeigen</string>
+    <string name="unread_before">Durch Hochscrollen öffnen</string>
+    <string name="unread_only_button">Button</string>
+    <string name="unread_only_before">Hochscrollen</string>
+    <string name="unread_both">Button und Hochscrollen</string>
+    <string name="signal_libraries">Signal-Bibliotheken</string>
+    <string name="source_code">Quelltext</string>
+    <string name="licences">Lizenzen</string>
+</resources>

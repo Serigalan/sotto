@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="you">You</string>
+    <string name="unknown">Unknown</string>
+    <string name="group">Group</string>
+    <string name="note_to_self">Note to self</string>
+    <string name="photo">Photo</string>
+    <string name="voice_note">Voice note</string>
+    <string name="file">File</string>
+    <string name="poll">Poll</string>
+    <string name="contact">Contact</string>
+    <string name="poll_of">Poll: %1$s</string>
+    <string name="said_by">%1$s: %2$s</string>
+    <string name="draft_of">Draft: %1$s</string>
+    <string name="request_of">Request · %1$s</string>
+    <string name="view_once_photo">View-once photo</string>
+    <string name="sticker">Sticker</string>
+    <string name="payment">Payment</string>
+    <string name="gift">Badge</string>
+    <string name="story_reply">Reply to a story</string>
+    <string name="only_in_signal">%1$s. Open it in Signal.</string>
+    <string name="newer">A message this version of Sotto cannot show</string>
+    <string name="call_missed">Missed call</string>
+    <string name="call_answered">Incoming call</string>
+    <string name="call_placed">Outgoing call</string>
+    <string name="call_declined">Declined call</string>
+    <string name="group_call">Group call</string>
+    <string name="timer_off">Disappearing messages turned off</string>
+    <string name="timer_set">Disappearing messages set to %1$s</string>
+    <string name="key_changed">The safety number changed</string>
+    <string name="poll_ended">Poll ended: %1$s</string>
+    <string name="weeks">%1$d wk</string>
+    <string name="days">%1$d d</string>
+    <string name="hours">%1$d h</string>
+    <string name="minutes">%1$d min</string>
+    <string name="seconds">%1$d s</string>
+    <string name="group_created">Group created</string>
+    <string name="group_named">The group is now called “%1$s”</string>
+    <string name="group_described">The group description was changed</string>
+    <string name="group_added">%1$s added</string>
+    <string name="group_joined">%1$s joined</string>
+    <string name="group_left">%1$s left the group</string>
+    <string name="group_you_left">You left the group</string>
+    <string name="group_removed">%1$s removed</string>
+    <string name="group_invited">%1$s invited</string>
+    <string name="group_asked">%1$s asks to join</string>
+    <string name="group_made_admin">%1$s is now an admin</string>
+    <string name="group_no_admin">%1$s is no longer an admin</string>
+    <string name="group_link_changed">The group link was changed</string>
+    <string name="group_settings_changed">The group settings were changed</string>
+    <string name="group_updated">Group updated</string>
+</resources>

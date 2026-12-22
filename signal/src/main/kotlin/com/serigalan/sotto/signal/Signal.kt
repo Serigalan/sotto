@@ -16,6 +16,7 @@ import com.serigalan.sotto.core.set
 import com.serigalan.sotto.store.Store
 import java.util.Locale
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -44,7 +45,7 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
     /** Set once the core is there; before that nothing is received. */
     private var keep: suspend (ByteArray, Long) -> Unit = { _, _ -> error("nobody keeps messages yet") }
     private var caughtUp: () -> Unit = {}
-    private val connection = Connection(dialer, power, { envelope, at -> keep(envelope, at) }, { caughtUp() })
+    private val connection = Connection(dialer, power, clock, { envelope, at -> keep(envelope, at) }, { caughtUp() })
     private val service = LibsignalService(connection, store)
     private val http = Http(Servers.userAgent(version))
     private val keeper = KeyKeeper(service, store, clock)
@@ -53,6 +54,9 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
     private val groups = GroupServer(service, http, store, clock)
 
     val line: StateFlow<Line> get() = connection.line
+
+    /** When Signal last gave a sign of life. */
+    val heard: StateFlow<Long> get() = connection.heard
     val opener: Opener = EnvelopeOpener(clock, CertificateValidator(Servers.senderRoots))
     val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock)
     val uploads = Uploads { null }
@@ -71,6 +75,9 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
 
     fun networkChanged() = connection.networkChanged()
 
+    /** Someone looks at the app: the connection had better stand. */
+    fun check() = connection.check()
+
     /** Registers a device over the connection without a name, and if the server will not have it that way, over HTTPS. */
     private suspend fun register(path: String, json: String, authorization: String): Reply<Raw> {
         val reply = service.ask("PUT", path, json, asOurselves = false, headers = mapOf("authorization" to authorization))
@@ -81,6 +88,12 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
         } catch (_: java.io.IOException) {
             Reply.Later()
         }
+    }
+
+    /** Takes this device off the account. That it could not be told is no reason to keep it. */
+    suspend fun unlink() {
+        val device = store.read { this[Account.DEVICE] } ?: return
+        withTimeoutOrNull(10_000) { service.ask("DELETE", "/v1/devices/$device") }
     }
 
     /** Does the work of the core that needs more than handing over messages. */

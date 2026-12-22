@@ -92,6 +92,14 @@ FROM person p JOIN called c ON c.person = p.id
 WHERE p.known = 1 AND p.blocked = 0 AND p.gone = 0 AND p.aci IS NOT NULL AND p.id != :self AND c.name != ''
 ORDER BY c.name COLLATE NOCASE;
 
+-- Names, numbers and usernames that hold a text, whether they are contacts or not.
+named:
+SELECT p.id, c.name, p.number, p.username, p.known
+FROM person p JOIN called c ON c.person = p.id
+WHERE p.aci IS NOT NULL AND p.id != :self AND c.name != ''
+  AND (c.name LIKE '%' || :text || '%' ESCAPE '\' OR p.number LIKE '%' || :digits || '%' OR p.username LIKE :text || '%' ESCAPE '\')
+ORDER BY c.name COLLATE NOCASE;
+
 lastId:
 SELECT last_insert_rowid();
 

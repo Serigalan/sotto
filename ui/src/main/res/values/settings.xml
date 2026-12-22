@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="account">Account</string>
+    <string name="privacy">Privacy</string>
+    <string name="about">About</string>
+    <string name="number">Number</string>
+    <string name="username">Username</string>
+    <string name="this_device">This device</string>
+    <string name="main_device">Main device</string>
+    <string name="linked_device">Linked device</string>
+    <string name="unlink">Unlink this phone</string>
+    <string name="ask_unlink">Unlink this phone?</string>
+    <string name="ask_unlink_text">All messages are deleted from this phone. Your Signal account and your other devices stay as they are.</string>
+    <string name="connection">Connection</string>
+    <string name="stays_connected">Connected to Signal</string>
+    <string name="connected">Connected</string>
+    <string name="not_connected">Not connected</string>
+    <string name="signed_out">Signed out from Signal. Link again.</string>
+    <string name="outdated">Signal no longer accepts this version. Please update Sotto.</string>
+    <string name="state">State</string>
+    <string name="last_heard">Last heard from Signal</string>
+    <string name="losses_today">Lost in the last 24 hours</string>
+    <string name="in_background">In the background</string>
+    <string name="allowed">May stay connected</string>
+    <string name="restricted">Held back by the phone</string>
+    <string name="log">Log</string>
+    <string name="share_log">Share log</string>
+    <string name="never">Never</string>
+    <string name="read_receipts">Read receipts</string>
+    <string name="typing_indicators">Typing indicators</string>
+    <string name="block_unknown">Block unknown people</string>
+    <string name="large_text">Large text</string>
+    <string name="enter_sends">Enter key sends</string>
+    <string name="volume_keys">Volume keys</string>
+    <string name="off">Off</string>
+    <string name="down_is_down">Volume down: scroll down</string>
+    <string name="down_is_up">Volume down: scroll up</string>
+    <string name="unread_messages">Unread messages</string>
+    <string name="unread_button">Show a button</string>
+    <string name="unread_before">Open by scrolling up</string>
+    <string name="unread_only_button">Button</string>
+    <string name="unread_only_before">Scrolling up</string>
+    <string name="unread_both">Button and scrolling up</string>
+    <string name="signal_libraries">Signal libraries</string>
+    <string name="source_code">Source code</string>
+    <string name="licences">Licences</string>
+</resources>

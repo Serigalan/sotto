@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="new_message">Neue Nachricht</string>
+    <string name="name_or_number">Name oder Nummer</string>
+    <string name="no_contacts">Noch keine Kontakte. Sie kommen aus deinem Signal-Konto.</string>
+    <string name="nothing_found">Nichts gefunden.</string>
+    <string name="messages">Nachrichten</string>
+    <string name="found_in">%1$d gefunden</string>
+    <string name="searched_for">Mit „%1$s“</string>
+    <string name="members">Mitglieder</string>
+    <string name="admin">Admin</string>
+    <string name="mute">Stumm</string>
+    <string name="disappearing">Verschwindende Nachrichten</string>
+    <string name="duration">Dauer</string>
+    <string name="delete_chat">Unterhaltung löschen</string>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="message">Nachricht</string>
+    <string name="write_here">Nachricht schreiben</string>
+    <string name="send">Senden</string>
+    <string name="attach">Anhängen</string>
+    <string name="call">Anrufen</string>
+    <string name="details">Details</string>
+    <string name="disappearing_after">Nachrichten bleiben %1$s</string>
+    <string name="writing">schreibt…</string>
+    <string name="writing_by">%1$s schreibt…</string>
+    <string name="writing_several">mehrere schreiben…</string>
+    <string name="new_messages">Neue Nachrichten</string>
+    <string name="send_again">Erneut senden</string>
+    <string name="not_sent">Nicht gesendet</string>
+    <string name="sent">Gesendet</string>
+    <string name="delivered">Zugestellt</string>
+    <string name="read">Gelesen</string>
+    <string name="received">Empfangen</string>
+    <string name="edited">Bearbeitet</string>
+    <string name="waiting">Wird gesendet</string>
+    <string name="edited_at">Bearbeitet · %1$s</string>
+    <string name="quote_of">%1$s: %2$s</string>
+    <string name="news_at">%1$s · %2$s</string>
+    <string name="mention_of">\@ %1$s</string>
+    <string name="expand">Ausklappen</string>
+    <string name="collapse">Einklappen</string>
+    <string name="answer">Antworten</string>
+    <string name="edit">Bearbeiten</string>
+    <string name="edit_message">Nachricht bearbeiten</string>
+    <string name="copy">Kopieren</string>
+    <string name="copied">Kopiert</string>
+    <string name="info">Info</string>
+    <string name="reactions">Reaktionen</string>
+    <string name="recipients">Gesendet an</string>
+    <string name="people_count">%1$d Personen</string>
+    <string name="read_at">Gelesen %1$s</string>
+    <string name="delivered_at">Zugestellt %1$s</string>
+    <string name="not_delivered">Noch nicht zugestellt</string>
+    <string name="delete_message">Nachricht löschen</string>
+    <string name="delete_for_me">Für mich löschen</string>
+    <string name="delete_for_everyone">Für alle löschen</string>
+    <string name="message_gone">Diese Nachricht ist nicht mehr da</string>
+    <string name="not_a_member">Du kannst keine Nachrichten an diese Gruppe senden, da du kein Gruppenmitglied mehr bist.</string>
+    <string name="only_admins_write">Nur Admins können Nachrichten senden.</string>
+    <string name="is_blocked">Du hast diese Unterhaltung blockiert.</string>
+    <string name="is_invited">Du wurdest in diese Gruppe eingeladen. Nimm die Einladung in Signal an.</string>
+    <string name="group_loading">Die Gruppe wird noch geladen…</string>
+    <string name="request_sent">Deine Beitrittsanfrage wurde an den Gruppen-Admin gesendet.</string>
+    <string name="request_title">%1$s möchte dir schreiben</string>
+    <string name="request_text">Bis du annimmst, sieht die Person weder dein Profil noch, dass du ihre Nachrichten gelesen hast.</string>
+    <string name="accept">Annehmen</string>
+    <string name="block">Blockieren</string>
+</resources>

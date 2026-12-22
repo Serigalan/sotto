@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="you">Du</string>
+    <string name="unknown">Unbekannt</string>
+    <string name="group">Gruppe</string>
+    <string name="note_to_self">Notiz an mich</string>
+    <string name="photo">Foto</string>
+    <string name="voice_note">Sprachnachricht</string>
+    <string name="file">Datei</string>
+    <string name="poll">Umfrage</string>
+    <string name="contact">Kontakt</string>
+    <string name="poll_of">Umfrage: %1$s</string>
+    <string name="said_by">%1$s: %2$s</string>
+    <string name="draft_of">Entwurf: %1$s</string>
+    <string name="request_of">Anfrage · %1$s</string>
+    <string name="view_once_photo">Einmal-Foto</string>
+    <string name="sticker">Sticker</string>
+    <string name="payment">Zahlung</string>
+    <string name="gift">Abzeichen</string>
+    <string name="story_reply">Antwort auf eine Story</string>
+    <string name="only_in_signal">%1$s. In Signal öffnen.</string>
+    <string name="newer">Eine Nachricht, die diese Version von Sotto nicht zeigen kann</string>
+    <string name="call_missed">Verpasster Anruf</string>
+    <string name="call_answered">Eingehender Anruf</string>
+    <string name="call_placed">Ausgehender Anruf</string>
+    <string name="call_declined">Abgelehnter Anruf</string>
+    <string name="group_call">Gruppenanruf</string>
+    <string name="timer_off">Verschwindende Nachrichten ausgeschaltet</string>
+    <string name="timer_set">Verschwindende Nachrichten auf %1$s eingestellt</string>
+    <string name="key_changed">Die Sicherheitsnummer hat sich geändert</string>
+    <string name="poll_ended">Umfrage beendet: %1$s</string>
+    <string name="weeks">%1$d Wo.</string>
+    <string name="days">%1$d Tg.</string>
+    <string name="hours">%1$d Std.</string>
+    <string name="minutes">%1$d Min.</string>
+    <string name="seconds">%1$d Sek.</string>
+    <string name="group_created">Gruppe erstellt</string>
+    <string name="group_named">Die Gruppe heißt jetzt „%1$s“</string>
+    <string name="group_described">Die Gruppenbeschreibung wurde geändert</string>
+    <string name="group_added">%1$s hinzugefügt</string>
+    <string name="group_joined">%1$s beigetreten</string>
+    <string name="group_left">%1$s hat die Gruppe verlassen</string>
+    <string name="group_you_left">Du hast die Gruppe verlassen</string>
+    <string name="group_removed">%1$s entfernt</string>
+    <string name="group_invited">%1$s eingeladen</string>
+    <string name="group_asked">%1$s möchte beitreten</string>
+    <string name="group_made_admin">%1$s ist jetzt Admin</string>
+    <string name="group_no_admin">%1$s ist kein Admin mehr</string>
+    <string name="group_link_changed">Der Gruppen-Link wurde geändert</string>
+    <string name="group_settings_changed">Die Gruppeneinstellungen wurden geändert</string>
+    <string name="group_updated">Gruppe aktualisiert</string>
+</resources>

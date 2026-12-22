@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="stay_connected">Verbunden bleiben</string>
+    <string name="stay_connected_title">Darf Sotto verbunden bleiben, während das Telefon schläft?</string>
+    <string name="stay_connected_text">Sonst kommen Nachrichten erst an, wenn du es weckst. Dein Telefon fragt dich gleich danach.</string>
+    <string name="allow">Erlauben</string>
+    <string name="later">Später</string>
+    <string name="data_lost">Sotto kann seine Daten nicht mehr öffnen. Deine Nachrichten auf diesem Telefon sind verloren; beginne neu und kopple es noch einmal.</string>
+    <string name="start_over">Neu beginnen</string>
+    <string name="log_started">Gestartet</string>
+    <string name="log_online">Verbunden</string>
+    <string name="log_lost">Verbindung verloren</string>
+    <string name="log_network">Netz gefunden</string>
+    <string name="log_no_network">Kein Netz</string>
+    <string name="log_late">Eine Nachricht kam %1$s zu spät</string>
+    <string name="log_signed_out">Von Signal abgemeldet</string>
+    <string name="log_outdated">Version wird nicht mehr angenommen</string>
+    <string name="log_failed">Datenbank ließ sich nicht öffnen</string>
+    <string name="log_subject">Verbindungsprotokoll von Sotto</string>
+</resources>

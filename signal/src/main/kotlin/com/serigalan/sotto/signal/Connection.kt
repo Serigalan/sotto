@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.signal
 
+import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.Power
 import java.io.IOException
@@ -39,9 +40,16 @@ internal interface Dialer {
  * The connection to Signal. While [run] runs it is open, or opened again as soon as that makes sense. Messages come
  * in through it; [keep] has to have stored one before the server hears that it arrived.
  */
-internal class Connection(private val dialer: Dialer, private val power: Power, private val keep: suspend (ByteArray, Long) -> Unit, private val onCaughtUp: () -> Unit) {
+internal class Connection(
+    private val dialer: Dialer, private val power: Power, private val clock: Clock,
+    private val keep: suspend (ByteArray, Long) -> Unit, private val onCaughtUp: () -> Unit,
+) {
     private val lineState = MutableStateFlow(Line.OFF)
     val line: StateFlow<Line> = lineState
+    private val heardAt = MutableStateFlow(0L)
+
+    /** When Signal last gave a sign of life. */
+    val heard: StateFlow<Long> = heardAt
 
     @Volatile var ours: AuthenticatedChatConnection? = null
         private set
@@ -52,6 +60,11 @@ internal class Connection(private val dialer: Dialer, private val power: Power, 
 
     fun networkChanged() {
         dialer.networkChanged()
+        check()
+    }
+
+    /** Makes sure at once that the connection still stands, or tries again instead of waiting any longer. */
+    fun check() {
         moved.trySend(Unit)
     }
 
@@ -119,9 +132,11 @@ internal class Connection(private val dialer: Dialer, private val power: Power, 
         val chat = power.awake { withTimeout(CONNECT) { dialer.asOurselves(listener) } }
         ours = chat
         lineState.value = Line.ONLINE
+        heardAt.value = clock.now()
         val opened = System.nanoTime()
         val reader = launch {
             for (arrival in arrivals) {
+                heardAt.value = clock.now()
                 if (arrival.ack == null) onCaughtUp()
                 else power.awake {
                     keep(arrival.envelope, arrival.at)
@@ -154,6 +169,7 @@ internal class Connection(private val dialer: Dialer, private val power: Power, 
             val alive = power.awake {
                 try {
                     withTimeout(ANSWER) { chat.send(ChatConnection.Request("GET", "/v1/keepalive", emptyMap(), ByteArray(0), ANSWER.toInt())).await() }
+                    heardAt.value = clock.now()
                     true
                 } catch (_: TimeoutCancellationException) {
                     false

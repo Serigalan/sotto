@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.serigalan.sotto.model.MessageState
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Uses the whole app as a finger would: activity, navigation, pages and database, but no connection. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+class AppTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private val parts get() = (rule.activity.application as App).let { (it.opening.value as App.Opening.Done).parts }
+
+    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
+
+    private fun tap(text: String) {
+        waitFor(text)
+        rule.onNodeWithText(text, substring = true).performClick()
+    }
+
+    private fun tapOn(description: String) {
+        rule.waitUntilAtLeastOneExists(hasContentDescription(description), 10_000)
+        rule.onNodeWithContentDescription(description).performClick()
+    }
+
+    private fun press(text: String) {
+        waitFor(text)
+        rule.onNodeWithText(text, substring = true).performTouchInput { longClick() }
+    }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val picture = rule.onRoot().captureToImage().asAndroidBitmap()
+        File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun readsWritesAndReacts() {
+        waitFor("Ada Lovelace")
+        waitFor("Grace: Ich bringe Kaffee mit")
+        shot("a1-list")
+        tap("Ada Lovelace")
+        // The chat opens at what is new, and it counts as read then.
+        waitFor("Neue Nachrichten")
+        shot("a2-chat")
+        rule.waitUntil(10_000) { unread() == 0L }
+
+        rule.onNode(hasSetTextAction()).performTextInput("Gern, bis morgen!")
+        tapOn("Senden")
+        waitFor("Gern, bis morgen!")
+        rule.waitUntil(10_000) { newest().first == "Gern, bis morgen!" }
+        assertEquals(MessageState.WAITING, newest().second)
+        shot("a3-sent")
+
+        press("Um zehn am Tor?")
+        waitFor("Antworten")
+        shot("a4-message")
+        tapOn("👍")
+        waitFor("👍")
+        shot("a5-reaction")
+
+        press("Um zehn am Tor?")
+        tap("Antworten")
+        waitFor("Ada Lovelace: Ja. Um zehn am Tor?")
+        shot("a6-answer")
+        rule.onNode(hasSetTextAction()).performTextInput("Zehn passt")
+        tapOn("Senden")
+        rule.waitUntil(10_000) { newest().first == "Zehn passt" }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Zehn passt").fetchSemanticsNodes().size == 1 }
+
+        press("Zehn passt")
+        tap("Löschen")
+        tap("Für mich löschen")
+        rule.waitUntil(10_000) { newest().first == "Gern, bis morgen!" }
+        waitFor("Gern, bis morgen!")
+    }
+
+    @Test fun draftsAreKept() {
+        tap("Lesekreis")
+        waitFor("Ich bringe Kaffee mit")
+        shot("b1-group")
+        rule.onNode(hasSetTextAction()).performTextInput("Und ich Kuchen @Gr")
+        waitFor("@ Grace Hopper")
+        shot("b2-mention")
+        tap("@ Grace Hopper")
+        rule.waitForIdle()
+        tapOn("Zurück")
+        waitFor("Entwurf: Und ich Kuchen @Grace Hopper")
+        shot("b3-draft")
+        tap("Lesekreis")
+        waitFor("Und ich Kuchen @Grace Hopper")
+    }
+
+    @Test fun chatsAreArranged() {
+        press("Lesekreis")
+        waitFor("Fixieren")
+        tap("Fixieren")
+        waitFor("Ada Lovelace")
+        rule.waitUntil(10_000) { runBlocking { parts.store.read { chatQueries.pins().executeAsList().size } } == 1 }
+        press("Lesekreis")
+        tap("Archivieren")
+        waitFor("Archiviert")
+        shot("c1-archived")
+        tap("Archiviert")
+        waitFor("Lesekreis")
+        press("Lesekreis")
+        tap("Löschen")
+        waitFor("Unterhaltung löschen?")
+        shot("c2-ask")
+        rule.onAllNodesWithText("Löschen")[1].performClick()
+        waitFor("Nichts archiviert.")
+    }
+
+    @Test fun someoneIsFoundAndWrittenTo() {
+        tapOn("Erstellen")
+        waitFor("Neue Nachricht")
+        waitFor("Grace Hopper")
+        shot("e1-contacts")
+        rule.onNode(hasSetTextAction()).performTextInput("gra")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Ada Lovelace").fetchSemanticsNodes().isEmpty() }
+        tap("Grace Hopper")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Nachricht schreiben"), 10_000)
+        rule.onNode(hasSetTextAction()).performTextInput("Hallo Grace")
+        tapOn("Senden")
+        waitFor("Hallo Grace")
+        tapOn("Zurück")
+        // Not back to the contacts, but to the list, where the chat is now.
+        waitFor("Chats")
+        waitFor("Hallo Grace")
+
+        tapOn("Suchen")
+        rule.onNode(hasSetTextAction()).performTextInput("kaffee")
+        tap("1 gefunden")
+        waitFor("Grace: Ich bringe Kaffee mit".substringAfter(": "))
+        shot("e2-found")
+        tap("Ich bringe Kaffee mit")
+        waitFor("Verschwindende Nachrichten auf 1 Wo. eingestellt")
+        tapOn("Details")
+        waitFor("Mitglieder")
+        shot("e3-group")
+        tap("Mitglieder")
+        waitFor("Admin")
+        shot("e4-members")
+    }
+
+    @Test fun messagesCanDisappear() {
+        tap("Ada Lovelace")
+        tapOn("Details")
+        tap("Verschwindende Nachrichten")
+        tap("Dauer")
+        tap("1 Tg.")
+        waitFor("1 Tg.")
+        shot("f1-timer")
+        tapOn("Zurück")
+        waitFor("Verschwindende Nachrichten auf 1 Tg. eingestellt")
+        waitFor("Nachrichten bleiben 1 Tg.")
+    }
+
+    @Test fun settingsAreKept() {
+        tapOn("Einstellungen")
+        tap("Chats")
+        tap("Große Schrift")
+        rule.waitUntil(10_000) { parts.choices.value.large }
+        tap("Lautstärketasten")
+        tap("Aus")
+        rule.waitUntil(10_000) { parts.choices.value.keys.name == "OFF" }
+        tapOn("Zurück")
+        waitFor("Große Schrift")
+        tapOn("Zurück")
+        tap("Konto")
+        waitFor("+491515550100")
+        waitFor("Gekoppeltes Gerät")
+        shot("d1-account")
+        tap("Verbindung")
+        waitFor("Abbrüche in 24 Stunden")
+        shot("d2-connection")
+        tapOn("Zurück")
+        tapOn("Zurück")
+        tap("Über")
+        tap("Lizenzen")
+        tap("libsignal")
+        waitFor("GNU AFFERO GENERAL PUBLIC LICENSE")
+        shot("d3-licence")
+    }
+
+    private fun unread() = runBlocking { parts.store.read { chatQueries.overview().executeAsList().sumOf { it.unread } } }
+
+    private fun newest(): Pair<String, MessageState> = runBlocking {
+        parts.store.read {
+            val chat = chatQueries.overview().executeAsList().first { it.title == "Ada Lovelace" }.id
+            messageQueries.newest(chat, 1).executeAsOne().let { it.body to it.state }
+        }
+    }
+}

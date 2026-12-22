@@ -26,7 +26,8 @@ CREATE VIEW chat_row AS
 SELECT c.*, COALESCE(g.title, n.name) AS title, g.standing AS standing, g.only_admins_write AS only_admins_write,
   p.blocked AS person_blocked, g.blocked AS grp_blocked,
   (SELECT COUNT(*) FROM message m WHERE m.chat = c.id AND m.unread = 1) AS unread,
-  (SELECT m.id FROM message m WHERE m.chat = c.id ORDER BY m.sent_at DESC, m.id DESC LIMIT 1) AS last_message
+  -- NULLIF only tells the compiler that there may be none.
+  NULLIF((SELECT m.id FROM message m WHERE m.chat = c.id ORDER BY m.sent_at DESC, m.id DESC LIMIT 1), 0) AS last_message
 FROM chat c
 LEFT JOIN called n ON n.person = c.person
 LEFT JOIN person p ON p.id = c.person
@@ -59,6 +60,9 @@ UPDATE chat SET pinned = :pinned WHERE id = :id;
 pins:
 SELECT id FROM chat WHERE pinned IS NOT NULL ORDER BY pinned;
 
+lastPin:
+SELECT MAX(pinned) FROM chat;
+
 setArchived:
 UPDATE chat SET archived = :archived, pinned = CASE WHEN :archived THEN NULL ELSE pinned END WHERE id = :id;
 
@@ -77,9 +81,15 @@ UPDATE chat SET timer = :timer, timer_version = :version WHERE id = :id;
 setDraft:
 UPDATE chat SET draft = :draft WHERE id = :id;
 
--- The list of chats: pinned ones first in their order, then the latest.
+-- The list of chats with what the last message was: pinned ones first in their order, then the latest.
 overview:
-SELECT * FROM chat_row WHERE active_at > 0 ORDER BY pinned IS NULL, pinned, active_at DESC;
+SELECT c.id, c.title, c.person, c.grp, c.active_at, c.pinned, c.archived, c.muted_until, c.marked_unread, c.request, c.draft, c.unread,
+  m.author, m.author_name, m.outgoing, m.kind, m.body, m.details, m.viewed, a.kind AS file
+FROM chat_row c
+LEFT JOIN message_row m ON m.id = c.last_message
+LEFT JOIN attachment a ON a.message = m.id AND a.place = 0
+WHERE c.active_at > 0
+ORDER BY c.pinned IS NULL, c.pinned, c.active_at DESC;
 
 -- One chat as the list shows it, also when it is not in the list.
 row:

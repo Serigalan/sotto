@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="link_with_signal">Mit Signal koppeln</string>
+    <string name="signal_on_kompakt">Signal-Nachrichten auf deinem Kompakt.</string>
+    <string name="was_signed_out">Signal kennt dieses Telefon nicht mehr. Bitte kopple es erneut.</string>
+    <string name="joins_as_device">Sotto tritt deinem Signal-Konto als verknüpftes Gerät bei, wie Signal Desktop. Deine Signal-App funktioniert weiter.</string>
+    <string name="no_account_yet">Noch kein Signal-Konto? Erstelle zuerst eines in der Signal-App.</string>
+    <string name="not_by_signal">Sotto stammt nicht von Signal oder Mudita.</string>
+    <string name="code_to_scan">Code zum Scannen mit Signal</string>
+    <string name="where_to_scan">In Signal: Einstellungen &gt; Gekoppelte Geräte &gt; Neues Gerät koppeln.</string>
+    <string name="connecting">Verbinde…</string>
+    <string name="adding_device">Dieses Telefon wird deinem Konto hinzugefügt…</string>
+    <string name="try_again">Erneut versuchen</string>
+    <string name="link_offline">Keine Verbindung zu Signal.</string>
+    <string name="link_expired">Der Code war zu alt. Versuche es mit einem neuen.</string>
+    <string name="link_too_many">Dein Konto hat schon so viele Geräte, wie es haben darf. Entferne zuerst eines in Signal.</string>
+    <string name="link_outdated">Dein Konto braucht etwas, das diese Version von Sotto noch nicht kann.</string>
+    <string name="link_other">Signal hat dieses Telefon nicht angenommen.</string>
+    <string name="device_name">Sotto auf Kompakt</string>
+</resources>

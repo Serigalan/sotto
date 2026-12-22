@@ -52,6 +52,17 @@ object Account {
 /** The row of the account's owner; only while the device is linked. */
 val SottoDb.self: Long get() = checkNotNull(this[Account.SELF]) { "not linked" }
 
+/** Leaves nothing of the account that was here before. */
+fun SottoDb.forgetEverything() = with(wipeQueries) {
+    clearJobs()
+    clearInbox()
+    clearSent()
+    clearChats()
+    clearGroups()
+    clearPeople()
+    clearSettings()
+}
+
 val SottoDb.isLinked: Boolean get() = this[Account.PASSWORD] != null
 
 /** What the user chose, with what holds until then. */

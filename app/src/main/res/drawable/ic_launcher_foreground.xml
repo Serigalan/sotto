@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Sotto voce: a speech bubble in dashes, black on white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.2"
+        android:pathData="M40.42,56.89 A14,14 0 0 1 40.42,50.08 M41.89,46.47 A14,14 0 0 1 46.64,41.59 M50.21,40.02 A14,14 0 0 1 57.01,39.83 M60.66,41.19 A14,14 0 0 1 65.68,45.79 M67.36,49.31 A14,14 0 0 1 67.76,56.10 M66.51,59.79 A14,14 0 0 1 62.06,64.95 M58.59,66.73 A14,14 0 0 1 51.81,67.33" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.2"
+        android:pathData="M48.08,66.19 L40.50,67.98 L41.88,60.50" />
+</vector>

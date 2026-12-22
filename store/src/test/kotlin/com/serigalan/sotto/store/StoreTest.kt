@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.store
 
+import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.serigalan.sotto.model.CallResult
 import com.serigalan.sotto.model.Details
@@ -9,8 +10,11 @@ import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.model.MessageState
 import java.util.Properties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,8 +59,18 @@ class StoreTest {
         assertNull(store.read { chatQueries.byId(list[0].id).executeAsOne().pinned })
     }
 
+    @Test fun aChatWithoutMessagesIsAChatToo() = runBlocking {
+        val chat = store.write { chat(person("Ada")).also { chatQueries.touch(5, it) } }
+        store.read {
+            assertNull(chatQueries.row(chat).executeAsOne().last_message)
+            val line = chatQueries.overview().executeAsOne()
+            assertNull(line.kind)
+            assertEquals("Ada", line.title)
+        }
+    }
+
     @Test fun searchFindsPartsOfWordsAndForgetsWhatIsGone() = runBlocking {
-        fun SottoDb.find(text: String) = messageQueries.find("\"$text\"", 10).executeAsList().map { it.body }
+        fun SottoDb.find(text: String) = messageQueries.find("\"$text\"", 10).executeAsList().map { messageQueries.byId(it.id).executeAsOne().body }
         store.write {
             val ada = person("Ada")
             val chat = chat(ada)
@@ -103,5 +117,29 @@ class StoreTest {
             }
         }
         assertNull(store.read { personQueries.byAci("Ada").executeAsOneOrNull() })
+    }
+
+    @Test fun liveReadsComeAgainWhenTheirTablesChange() = runBlocking {
+        val chat = store.write { chat(person("Ada")) }
+        val seen = Channel<Long>(Channel.UNLIMITED)
+        val watching = launch(Dispatchers.Default) {
+            store.live(Table.MESSAGE) { messageQueries.newerThan(chat, 0).executeAsOne() }.collect(seen::send)
+        }
+        assertEquals(0L, withTimeout(5_000) { seen.receive() })
+        store.write { message(chat, 1, 10, "eins") }
+        assertEquals(1L, withTimeout(5_000) { seen.receive() })
+        // Nothing comes when the outcome is the same, or when another table changed.
+        store.write { chatQueries.setMuted(5, chat) }
+        store.write { messageQueries.setState(MessageState.READ, 1) }
+        store.write { message(chat, 1, 20, "zwei") }
+        assertEquals(2L, withTimeout(5_000) { seen.receive() })
+        watching.cancel()
+    }
+
+    @Test fun everyTableThatCanBeWatchedExists() {
+        val names = driver.executeQuery(null, "SELECT name FROM sqlite_master WHERE type = 'table'", { cursor ->
+            QueryResult.Value(buildSet { while (cursor.next().value) add(cursor.getString(0)) })
+        }, 0).value
+        for (table in Table.entries) assertTrue(table.name, table.name.lowercase() in names)
     }
 }

@@ -7,16 +7,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// The signing key comes from Gradle properties (-Psotto.storeFile=… and so on), so none of it is in the
-// repository. Without them a release is signed with the debug key.
-val store = providers.gradleProperty("sotto.storeFile").orNull
+/** A setting of the machine that builds, from its environment. */
+fun setting(name: String): String? = providers.environmentVariable("SOTTO_$name").orNull?.ifEmpty { null }
+
+// The signing key comes from there too, so none of it is in the repository. Without it a release is signed with
+// the debug key.
+val store = setting("STORE_FILE")
 
 android {
     namespace = "com.serigalan.sotto"
     compileSdk = 37
     // The NDK only strips debug symbols from Signal's libraries. A folder can be named instead of an installed one.
     ndkVersion = "28.2.13676358"
-    providers.gradleProperty("sotto.ndkPath").orNull?.let { ndkPath = it }
+    setting("NDK")?.let { ndkPath = it }
 
     defaultConfig {
         applicationId = "com.serigalan.sotto"
@@ -26,15 +29,17 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
+        manifestPlaceholders["label"] = setting("LABEL") ?: "Sotto"
+        buildConfigField("String", "LIBSIGNAL", "\"${libs.versions.libsignal.get()}\"")
     }
 
     signingConfigs {
         if (store != null) {
             create("release") {
                 storeFile = file(store)
-                storePassword = providers.gradleProperty("sotto.storePassword").get()
-                keyAlias = providers.gradleProperty("sotto.keyAlias").get()
-                keyPassword = providers.gradleProperty("sotto.keyPassword").get()
+                storePassword = setting("STORE_PASSWORD")
+                keyAlias = setting("KEY_ALIAS")
+                keyPassword = setting("KEY_PASSWORD")
             }
         }
     }
@@ -66,6 +71,9 @@ android {
         resources { excludes += setOf("libsignal_jni*.so", "libsignal_jni*.dylib", "signal_jni*.dll", "META-INF/{AL2.0,LGPL2.1}") }
     }
 
+    // Libraries bring the licences of what they are made of along; those of a test library are of no use here.
+    androidResources { ignoreAssetsPatterns += "libsignal-testing.md" }
+
     lint { disable += "ExpiredTargetSdkVersion" }
 
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -85,6 +93,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.sqldelight.jdbc)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
 }
 
 /** Unstripped libraries make the APK six times as big without any warning, so its size is checked. */

@@ -4,8 +4,8 @@ Version 1.0 does what Sotto 0.10 (Serigalan/still) does, except for the task cha
 
 | Stage | What it brings | State |
 | --- | --- | --- |
-| 0 Foundation | Modules, checks, database, linking, the connection, plain messages | under way |
-| 1 Writing | History from the main device, chats and groups, ticks, answers, reactions, editing, deleting, mentions, text styles, disappearing messages, notifications | |
+| 0 Foundation | Modules, checks, database, linking, the connection, plain messages | to be tried on a phone |
+| 1 Writing | History from the main device, chats and groups, ticks, answers, reactions, editing, deleting, mentions, text styles, disappearing messages, notifications | under way |
 | 2 Media | Photos, files, voice notes, photos to be seen once, polls, links, contact cards, places, PDF and web pages, forwarding, drafts, search | |
 | 3 People and groups | Finding someone by number or username, message requests, blocking, safety numbers, group administration and links, profile, pins, archive and unread marks shared with other devices | |
 | 4 Calls | One to one and in groups, call links, the slider on the lock screen, Bluetooth | |

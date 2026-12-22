@@ -57,4 +57,17 @@ encryption is saved before anything encrypted with it leaves the phone.
 
 All of them come from the [Kompakt Kit](https://github.com/Serigalan/kompakt-kit). Lists and menus show exactly
 **six rows to a page**, all equally high, and the page is filled. Menus have no headings between their rows: what
-belongs together gets a page of its own.
+belongs together gets a page of its own. `Rows` and `Menu` in `ui` see to both, so no screen has to.
+
+A **screen** (`ui`) is a function of its state: `…Ui` says what it shows, `…Actions` what was tapped. A **page**
+(`app`) makes that state from the database with `live`, which reads again whenever one of the tables changed, and
+does what was tapped. `Nav` holds the pages one can go back to. A page is only shown once its state is there, since
+on e-ink it can be seen when something is drawn twice; for the same reason nothing is animated, no cursor blinks,
+and what changes for a moment only, such as a short gap in the connection, is not shown at all.
+
+## Staying connected
+
+The Kompakt has no push service. `ConnectionService` keeps the app alive while it is linked, and `Connection` asks
+the server for a sign of life every 30 seconds while the app is in view and every four minutes while the phone
+sleeps, woken by an exact alarm (`AndroidPower`). *Settings → Account → Connection* tells how that goes, with a log
+that says nothing of people or messages.

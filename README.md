@@ -22,8 +22,13 @@ libraries.
 ```sh
 git clone --recurse-submodules https://github.com/Serigalan/sotto.git
 ./gradlew check                  # tests, module boundaries, licence headers
-./gradlew :app:assembleRelease   # signed with the debug key unless -Psotto.storeFile=… and so on are given
+./gradlew :app:assembleRelease   # signed with the debug key unless a key is given
 ```
+
+The build reads these from its environment, all of them optional: `SOTTO_STORE_FILE`, `SOTTO_STORE_PASSWORD`,
+`SOTTO_KEY_ALIAS` and `SOTTO_KEY_PASSWORD` for the signing key, `SOTTO_NDK` for an NDK outside the SDK's folder, and
+`SOTTO_LABEL` for another name below the icon. The tests of the screens leave pictures in `ui/build/shots` and
+`app/build/shots`.
 
 ## Licence
 

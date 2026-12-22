@@ -177,6 +177,19 @@ class Chatting(private val store: Store, private val clock: Clock, private val t
 
     suspend fun saveDraft(chat: Long, text: String) = store.write { chatQueries.setDraft(text.ifBlank { null }, chat) }
 
+    /** Puts a chat after the other pinned ones, or takes it from there. */
+    suspend fun pin(chat: Long, pinned: Boolean) = store.write {
+        chatQueries.setPinned(if (pinned) (chatQueries.lastPin().executeAsOne().MAX ?: 0) + 1 else null, chat)
+        if (pinned) chatQueries.setArchived(false, chat)
+    }
+
+    suspend fun archive(chat: Long, archived: Boolean) = store.write { chatQueries.setArchived(archived, chat) }
+
+    /** Shows a chat as unread until it is opened, or takes everything in it as read. */
+    suspend fun markUnread(chat: Long, unread: Boolean) {
+        if (unread) store.write { chatQueries.setMarkedUnread(true, chat) } else read(chat)
+    }
+
     suspend fun setMuted(chat: Long, until: Long) = store.write { chatQueries.setMuted(until, chat) }
 
     /** Answers whoever wrote without being known. */

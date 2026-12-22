@@ -11,7 +11,9 @@ import app.cash.sqldelight.db.SqlDriver
 import com.serigalan.sotto.model.Details
 import java.io.Closeable
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
@@ -50,8 +52,24 @@ class Store(
 
     fun <T : Any> row(query: SottoDb.() -> Query<T>): Flow<T?> = db.query().asFlow().mapToOneOrNull(reader).distinctUntilChanged()
 
+    /** What [block] reads, and again whenever one of [tables] changed and something else comes out. */
+    fun <T> live(vararg tables: Table, block: SottoDb.() -> T): Flow<T> = channelFlow {
+        val changed = Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }
+        val names = tables.map { it.name.lowercase() }.toTypedArray()
+        val listener = Query.Listener { changed.trySend(Unit) }
+        driver.addListener(*names, listener = listener)
+        try {
+            for (change in changed) send(read(block))
+        } finally {
+            driver.removeListener(*names, listener = listener)
+        }
+    }.distinctUntilChanged()
+
     override fun close() = driver.close()
 }
+
+/** The tables whose changes something can wait for, by their names in the database. */
+enum class Table { ATTACHMENT, CHAT, DELIVERY, GRP, MEMBER, MESSAGE, PERSON, REACTION, SETTING, VOTE }
 
 private object DetailsAdapter : ColumnAdapter<Details, String> {
     override fun decode(databaseValue: String): Details = Details.of(databaseValue)

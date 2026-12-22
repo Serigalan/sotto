@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="sotto">Sotto</string>
+    <string name="chats">Chats</string>
+    <string name="search">Suchen</string>
+    <string name="settings">Einstellungen</string>
+    <string name="create">Erstellen</string>
+    <string name="no_chats">Noch keine Unterhaltungen. Tippe auf +, um jemandem zu schreiben.</string>
+    <string name="archived">Archiviert</string>
+    <string name="no_archived">Nichts archiviert.</string>
+    <string name="unread">Ungelesen</string>
+    <string name="unread_chats">Ungelesene Unterhaltungen</string>
+    <string name="mark_read">Als gelesen markieren</string>
+    <string name="mark_unread">Als ungelesen markieren</string>
+    <string name="pin">Fixieren</string>
+    <string name="unpin">Lösen</string>
+    <string name="archive">Archivieren</string>
+    <string name="unarchive">Dearchivieren</string>
+    <string name="delete">Löschen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="save">Speichern</string>
+    <string name="today">Heute</string>
+    <string name="yesterday">Gestern</string>
+    <string name="ask_delete_chat">Unterhaltung löschen?</string>
+</resources>

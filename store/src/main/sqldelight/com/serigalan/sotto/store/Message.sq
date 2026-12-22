@@ -218,5 +218,10 @@ votesIn:
 SELECT message, person, count, choices FROM vote WHERE message IN :messages;
 
 find:
-SELECT m.id, m.chat, m.sent_at, m.body FROM message_text t JOIN message m ON m.id = t.rowid
+SELECT m.id, m.chat, m.sent_at FROM message_text t JOIN message m ON m.id = t.rowid
 WHERE t.body MATCH :query ORDER BY m.sent_at DESC LIMIT :most;
+
+-- For one or two letters, which the index does not know: slower, and only among the latest messages.
+findShort:
+SELECT id, chat, sent_at FROM (SELECT * FROM message ORDER BY sent_at DESC LIMIT :among)
+WHERE body LIKE '%' || :text || '%' ESCAPE '\' ORDER BY sent_at DESC LIMIT :most;

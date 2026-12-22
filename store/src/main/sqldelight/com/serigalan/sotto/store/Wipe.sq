@@ -1,0 +1,24 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- For another account on the same phone: nothing of the one before may be left. What hangs on a row goes with it.
+clearJobs:
+DELETE FROM job;
+
+clearInbox:
+DELETE FROM inbox;
+
+clearSent:
+DELETE FROM sent;
+
+clearChats:
+DELETE FROM chat;
+
+clearGroups:
+DELETE FROM grp;
+
+clearPeople:
+DELETE FROM person;
+
+-- What was chosen for the phone stays.
+clearSettings:
+DELETE FROM setting WHERE name NOT LIKE 'choice.%';

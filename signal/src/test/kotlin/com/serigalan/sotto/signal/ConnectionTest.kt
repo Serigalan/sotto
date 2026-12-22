@@ -50,7 +50,7 @@ class ConnectionTest {
         override suspend fun sleep(millis: Long) = delay(millis / 100)
     }
     private var caughtUp = 0
-    private val connection = Connection(dialer, power, { envelope, at -> kept += "${envelope.decodeToString()}@$at" }, { caughtUp++ })
+    private val connection = Connection(dialer, power, { 0 }, { envelope, at -> kept += "${envelope.decodeToString()}@$at" }, { caughtUp++ })
 
     private fun server(): FakeChatRemote = servers.poll(5, TimeUnit.SECONDS)!!
 

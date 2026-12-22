@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto
+
+import android.app.ActivityManager
+import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Engine
+import com.serigalan.sotto.core.Key
+import com.serigalan.sotto.core.Line
+import com.serigalan.sotto.core.Work
+import com.serigalan.sotto.core.get
+import com.serigalan.sotto.core.isLinked
+import com.serigalan.sotto.core.set
+import com.serigalan.sotto.core.todo
+import com.serigalan.sotto.device.ConnectionService
+import com.serigalan.sotto.device.Happened
+import com.serigalan.sotto.device.Networks
+import com.serigalan.sotto.device.Notifier
+import com.serigalan.sotto.signal.Signal
+import com.serigalan.sotto.store.SottoDb
+import com.serigalan.sotto.store.Store
+import com.serigalan.sotto.store.Table
+import com.serigalan.sotto.words.ChatLines
+import com.serigalan.sotto.words.Words
+import com.serigalan.sotto.words.chatLines
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.launch
+
+/** The app put together, once the database is open. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class Parts(val app: App, val store: Store) {
+    private val scope = app.scope
+    val words = app.words
+    val signal = Signal(store, app.clock, app.power, BuildConfig.VERSION_NAME)
+    val notifier = Notifier(app, store, words, scope)
+    private val online = signal.line.map { it == Line.ONLINE }.stateIn(scope, SharingStarted.Eagerly, false)
+    val engine = Engine(store, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier, signal::work)
+    val nav = Nav(this)
+
+    /** What the user chose; there from the first moment on. */
+    val choices: StateFlow<Choices> = store.live(Table.SETTING) { Choices.of(this) }.stateIn(scope, SharingStarted.Eagerly, Choices.of(store.db))
+
+    private val days = flow {
+        while (true) {
+            emit(Unit)
+            delay(words.times.untilMidnight())
+        }
+    }
+
+    /** Goes off at once, and again when the words for times change: at midnight, or with the language of the phone. */
+    private val spokenAnew = combine(app.language, days) { _, _ -> }
+
+    /** What [block] makes of the database, again whenever it would come out differently. */
+    fun <T> live(vararg tables: Table, block: SottoDb.(Words) -> T): Flow<T> = spokenAnew.flatMapLatest { store.live(*tables) { block(words) } }
+
+    val chatLines: Flow<ChatLines> = live(Table.CHAT, Table.MESSAGE, Table.PERSON, Table.GRP, Table.ATTACHMENT, Table.SETTING) { chatLines(it) }
+
+    /** Whether the connection has been away for a while. Short gaps are not told: every word redraws the display. */
+    val away: Flow<Boolean> = signal.line.map { it == Line.CONNECTING || it == Line.WAITING }.distinctUntilChanged().transformLatest { away ->
+        if (away) {
+            emit(false)
+            delay(PATIENCE)
+        }
+        emit(away)
+    }
+
+    private var running: Job? = null
+
+    /** Called once: goes on with what was going on before the app was ended. */
+    fun begin() {
+        val (linked, lost) = store.db.run { isLinked to (this[Account.SIGNED_OUT] == true) }
+        nav.begin(linked)
+        Networks(app) { online ->
+            app.journal.note(if (online) Happened.NETWORK else Happened.NO_NETWORK)
+            if (online) signal.networkChanged()
+        }.watch()
+        scope.launch { noteLine() }
+        if (linked && !lost) start()
+    }
+
+    /** Connects and works, until the phone is no longer linked. */
+    fun start() {
+        synchronized(this) {
+            if (running?.isActive == true) return
+            running = scope.launch {
+                ConnectionService.start(app)
+                val working = launch { engine.run() }
+                launch { keepUp() }
+                signal.run(engine.inbox::keep) {}
+                // The server does not want this device or this version any more.
+                working.cancel()
+                ConnectionService.stop(app)
+            }
+        }
+    }
+
+    /** Someone looks at the app. */
+    fun resume() {
+        if (running?.isActive != true) return
+        // Android may have refused the service while the app was not in view.
+        ConnectionService.start(app)
+        signal.check()
+    }
+
+    /** Takes this phone off the account and forgets everything on it. */
+    suspend fun unlink() {
+        signal.unlink()
+        app.getSystemService(ActivityManager::class.java).clearApplicationUserData()
+    }
+
+    /** What has to be looked after from time to time: our keys, contacts and groups, names. */
+    private suspend fun keepUp() {
+        while (true) {
+            val now = app.clock.now()
+            val due = store.read { (this[LOOKED_AFTER] ?: 0) + OFTEN - now }
+            if (due <= 0) {
+                store.write {
+                    todo(Work.KeepKeys, now, once = true)
+                    todo(Work.ReadStorage, now, once = true)
+                    this[LOOKED_AFTER] = now
+                }
+                engine.jobs.nudge()
+            }
+            app.power.sleep(if (due > 0) due else OFTEN)
+        }
+    }
+
+    private suspend fun noteLine() {
+        var before = Line.OFF
+        signal.line.drop(1).collect { line ->
+            when (line) {
+                Line.ONLINE -> app.journal.note(Happened.ONLINE)
+                Line.SIGNED_OUT -> app.journal.note(Happened.SIGNED_OUT)
+                Line.OUTDATED -> app.journal.note(Happened.OUTDATED)
+                else -> if (before == Line.ONLINE) app.journal.note(Happened.LOST)
+            }
+            before = line
+        }
+    }
+
+    private companion object {
+        const val OFTEN = 6 * 3_600_000L
+        const val PATIENCE = 4_000L
+        val LOOKED_AFTER = Key.number("app.looked.after")
+    }
+}

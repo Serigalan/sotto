@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto.pages
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
+import com.serigalan.sotto.Page
+import com.serigalan.sotto.Parts
+import com.serigalan.sotto.core.RequestAnswered
+import com.serigalan.sotto.core.marked
+import com.serigalan.sotto.model.Details
+import com.serigalan.sotto.model.Mention
+import com.serigalan.sotto.store.Table
+import com.serigalan.sotto.ui.ChatActions
+import com.serigalan.sotto.ui.ChatPlace
+import com.serigalan.sotto.ui.ChatScreen
+import com.serigalan.sotto.ui.ChatUi
+import com.serigalan.sotto.ui.ComposerState
+import com.serigalan.sotto.ui.Entry
+import com.serigalan.sotto.ui.R
+import com.serigalan.sotto.words.Answers
+import com.serigalan.sotto.words.Names
+import com.serigalan.sotto.words.conversation
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** A conversation; it opens at what is new, or [at] a message that was looked for. */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Page(parts) {
+    /** How much of the chat is loaded, and above which message the line for what is new stands. */
+    private data class View(val count: Int, val firstNew: Long?)
+
+    private val view = MutableStateFlow(View(FIRST, null))
+    private val composer = ComposerState()
+    private val place = ChatPlace()
+    private val chatting get() = parts.engine.chatting
+
+    /** Messages that come while the chat is open are not new to whoever looks at it. */
+    private var looking = false
+
+    private val writers = parts.notifier.writers(chat).flatMapLatest { people ->
+        parts.live(Table.PERSON) { words ->
+            when {
+                people.isEmpty() -> null
+                chatQueries.byId(chat).executeAsOneOrNull()?.grp == null -> words.text(R.string.writing)
+                people.size == 1 -> words.text(R.string.writing_by, Names(this, words).short(people.single()))
+                else -> words.text(R.string.writing_several)
+            }
+        }
+    }
+
+    private val ui = combine(
+        view.flatMapLatest { (count, firstNew) ->
+            parts.live(Table.CHAT, Table.MESSAGE, Table.PERSON, Table.GRP, Table.MEMBER, Table.REACTION, Table.ATTACHMENT) { conversation(chat, count, firstNew, it) }
+        },
+        writers, parts.choices,
+    ) { ui, writers, choices -> ui?.copy(subtitle = writers ?: ui.subtitle, large = choices.large, enterSends = choices.enterSends) }.held()
+
+    init {
+        // Kept while it is written, so that it is not lost when the app ends.
+        scope.launch { snapshotFlow { composer.text to composer.about }.drop(1).debounce(1_500).collect { keepDraft() } }
+    }
+
+    override suspend fun ready() {
+        parts.store.read { chatQueries.byId(chat).executeAsOneOrNull()?.draft }?.let { composer.set(it) }
+        lookAtNew()
+        if (at != null) goTo(at).join()
+        ui.filterNotNull().first()
+    }
+
+    /** Goes to the first unread message, if there is one, and draws the line above it. */
+    private suspend fun lookAtNew() {
+        looking = true
+        val (first, after) = parts.store.read {
+            val first = messageQueries.firstUnread(chat).executeAsOneOrNull() ?: return@read null
+            first.id to messageQueries.newerThan(chat, first.sent_at).executeAsOne().toInt()
+        } ?: return
+        view.update { View(maxOf(it.count, after + MARGIN), first) }
+        place.show(Entry.Unread.key)
+    }
+
+    private fun keepDraft() {
+        // A message that is being changed is no draft.
+        val text = if (composer.about is ComposerState.About.Edit) "" else composer.text
+        parts.app.scope.launch { chatting.saveDraft(chat, text) }
+    }
+
+    override fun close() {
+        if (composer.text.isNotBlank()) keepDraft()
+        super.close()
+    }
+
+    fun answer(message: Long) {
+        scope.launch {
+            val quote = parts.store.read { quoteOf(message, parts.words) } ?: return@launch
+            composer.about = ComposerState.About.Answer(message, quote)
+        }
+    }
+
+    fun edit(message: Long) {
+        scope.launch {
+            val (text, named) = parts.store.read { writtenAs(message, parts.words) } ?: return@launch
+            composer.set(text, named)
+            composer.about = ComposerState.About.Edit(message)
+        }
+    }
+
+    /** Goes to a message, loading as much of the chat as that takes. */
+    fun goTo(message: Long): Job = scope.launch {
+        val after = parts.store.read {
+            val row = messageQueries.byId(message).executeAsOneOrNull()?.takeIf { it.chat == chat } ?: return@read null
+            messageQueries.newerThan(chat, row.sent_at).executeAsOne().toInt()
+        } ?: return@launch nav.say(parts.words.text(R.string.message_gone))
+        place.show(message)
+        view.update { it.copy(count = maxOf(it.count, after + MARGIN)) }
+    }
+
+    private fun send() {
+        val text = composer.text
+        if (text.isBlank()) return
+        val named = composer.finished(ui.value?.members.orEmpty()).map { Mention(it.start, it.end - it.start, it.person) }
+        val about = composer.about
+        composer.set("")
+        composer.about = null
+        parts.app.scope.launch {
+            val (body, mentions) = marked(text, named)
+            val details = Details(mentions = mentions)
+            when (about) {
+                is ComposerState.About.Edit -> chatting.edit(about.message, body, details)
+                is ComposerState.About.Answer -> chatting.write(chat, body, details, about.message)
+                null -> chatting.write(chat, body, details)
+            }
+        }
+    }
+
+    private val on = object : ChatActions() {
+        override fun back() {
+            nav.back()
+        }
+
+        override fun details() = nav.open(ChatDetailsPage(parts, chat))
+        override fun message(message: Long) = nav.open(MessagePage(parts, this@ChatPage, message))
+        override fun reactions(message: Long) = nav.open(ReactionsPage(parts, message))
+        override fun send() = this@ChatPage.send()
+        override fun older() = view.update { if (it.count > MOST) it else it.copy(count = it.count + MORE) }
+
+        override fun notAbout() {
+            if (composer.about is ComposerState.About.Edit) composer.set("")
+            composer.about = null
+        }
+
+        override fun again(message: Long) {
+            parts.app.scope.launch { chatting.sendAgain(message) }
+        }
+
+        override fun quoted(message: Long) {
+            scope.launch {
+                val quoted = parts.store.read { quotedBy(message) }
+                if (quoted != null) goTo(quoted) else nav.say(parts.words.text(R.string.message_gone))
+            }
+        }
+
+        override fun answer(id: String) {
+            val answer = when (id) {
+                Answers.ACCEPT -> RequestAnswered.Answer.ACCEPT
+                Answers.BLOCK -> RequestAnswered.Answer.BLOCK
+                else -> RequestAnswered.Answer.DELETE
+            }
+            parts.app.scope.launch { chatting.answer(chat, answer) }
+            if (answer != RequestAnswered.Answer.ACCEPT) nav.back()
+        }
+    }
+
+    @Composable
+    override fun Show() {
+        val now by ui.collectAsStateWithLifecycle()
+        val shown: ChatUi = now ?: return
+        ChatScreen(shown, place, composer, on)
+        val seen = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+        DisposableEffect(seen) {
+            if (seen) parts.notifier.open = chat
+            onDispose {
+                if (parts.notifier.open == chat) parts.notifier.open = null
+                looking = false
+            }
+        }
+        LaunchedEffect(seen, shown.entries.firstOrNull()?.key) {
+            if (!seen) return@LaunchedEffect
+            if (!looking) lookAtNew()
+            chatting.read(chat)
+        }
+    }
+
+    private companion object {
+        const val FIRST = 40
+        const val MORE = 60
+
+        /** What is loaded beyond the message that is gone to. */
+        const val MARGIN = 20
+        const val MOST = 20_000
+    }
+}

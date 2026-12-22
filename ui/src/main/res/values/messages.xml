@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="message">Message</string>
+    <string name="write_here">Write a message</string>
+    <string name="send">Send</string>
+    <string name="attach">Attach</string>
+    <string name="call">Call</string>
+    <string name="details">Details</string>
+    <string name="disappearing_after">Messages stay %1$s</string>
+    <string name="writing">writes…</string>
+    <string name="writing_by">%1$s writes…</string>
+    <string name="writing_several">several people write…</string>
+    <string name="new_messages">New messages</string>
+    <string name="send_again">Send again</string>
+    <string name="not_sent">Not sent</string>
+    <string name="sent">Sent</string>
+    <string name="delivered">Delivered</string>
+    <string name="read">Read</string>
+    <string name="received">Received</string>
+    <string name="edited">Edited</string>
+    <string name="waiting">On its way</string>
+    <string name="edited_at">Edited · %1$s</string>
+    <string name="quote_of">%1$s: %2$s</string>
+    <string name="news_at">%1$s · %2$s</string>
+    <string name="mention_of">\@ %1$s</string>
+    <string name="expand">Expand</string>
+    <string name="collapse">Collapse</string>
+    <string name="answer">Reply</string>
+    <string name="edit">Edit</string>
+    <string name="edit_message">Edit message</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="info">Info</string>
+    <string name="reactions">Reactions</string>
+    <string name="recipients">Sent to</string>
+    <string name="people_count">%1$d people</string>
+    <string name="read_at">Read %1$s</string>
+    <string name="delivered_at">Delivered %1$s</string>
+    <string name="not_delivered">Not delivered yet</string>
+    <string name="delete_message">Delete message</string>
+    <string name="delete_for_me">Delete for me</string>
+    <string name="delete_for_everyone">Delete for everyone</string>
+    <string name="message_gone">This message is no longer here</string>
+    <string name="not_a_member">You can\'t send messages to this group because you\'re no longer a member.</string>
+    <string name="only_admins_write">Only admins can send messages.</string>
+    <string name="is_blocked">You have blocked this conversation.</string>
+    <string name="is_invited">You were invited to this group. Accept the invitation in Signal.</string>
+    <string name="group_loading">The group is still being loaded…</string>
+    <string name="request_sent">Your request to join has been sent to the group admin.</string>
+    <string name="request_title">%1$s wants to write to you</string>
+    <string name="request_text">Until you accept, they do not see your profile or that you have read their messages.</string>
+    <string name="accept">Accept</string>
+    <string name="block">Block</string>
+</resources>

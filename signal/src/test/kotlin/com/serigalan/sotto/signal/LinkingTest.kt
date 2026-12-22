@@ -4,8 +4,13 @@ package com.serigalan.sotto.signal
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.LinkStep
+import com.serigalan.sotto.core.addEvent
+import com.serigalan.sotto.core.chatWith
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.isLinked
+import com.serigalan.sotto.core.person
+import com.serigalan.sotto.core.set
+import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
 import java.net.URI
@@ -112,5 +117,23 @@ class LinkingTest {
         assertEquals(LinkStep.Failed(LinkStep.Why.TOO_MANY_DEVICES), link(Reply.No(411)).last())
         assertEquals(LinkStep.Failed(LinkStep.Why.EXPIRED), link(Reply.No(403)).last())
         assertFalse(runBlocking { store.read { isLinked } })
+    }
+
+    @Test fun messagesStayOnlyForTheSameAccount() {
+        val linked = Reply.Ok(Raw(200, """{"uuid":"$aci","pni":"$pni","deviceId":3}""".encodeToByteArray(), emptyMap()))
+        fun chats() = store.db.chatQueries.overview().executeAsList().size
+        link(linked)
+        store.db.transaction {
+            val someone = store.db.person("99999999-2222-4333-8444-555555555555")
+            store.db.addEvent(store.db.chatWith(someone), someone, Event.NewKey, 1, 1)
+        }
+        link(linked)
+        assertEquals(1, chats())
+        // As if another account had been here before.
+        store.db.transaction { store.db[Account.ACI] = "77777777-2222-4333-8444-555555555555" }
+        link(linked)
+        assertEquals(0, chats())
+        assertEquals(aci, store.db[Account.ACI])
+        assertTrue(store.db.isLinked)
     }
 }
