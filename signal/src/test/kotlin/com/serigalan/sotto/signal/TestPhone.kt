@@ -66,13 +66,19 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     private val folder = java.nio.file.Files.createTempDirectory("phone").toFile()
     val media = MediaFiles(File(folder, "media"))
     private val loader = Loader(service, Files(Http("test", OkHttpClient())) { server.files.address }, media, store, clock, File(folder, "work"))
+    private val groupServer = GroupServer(service, Http("test", OkHttpClient()), store, clock, server.groups.parameters, server.groups.address)
     val engine = Engine(
-        store, media, EnvelopeOpener(clock, server.validator), PostOffice(service, store, Certificate(service, store, clock), clock),
+        store, media, EnvelopeOpener(clock, server.validator), PostOffice(service, store, Certificate(service, store, clock), clock, groupServer.takeIf { server.crowds }),
         loader, clock, power, MutableStateFlow(true), notices, elsewhere = { work ->
-            if (work is Work.LoadFile) loader.load(work.attachment)
+            when (work) {
+                is Work.LoadFile -> loader.load(work.attachment)
+                is Work.ReadGroup -> groupServer.read(work.group, work.by)
+                else -> Unit
+            }
             Outcome.Done
         },
     )
+    val groups by lazy { GroupEditor(service, groupServer, store, clock) { engine.jobs.nudge() } }
     private val identityKeys = identity
 
     suspend fun start(scope: CoroutineScope): TestPhone {

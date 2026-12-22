@@ -19,6 +19,9 @@ DELETE FROM grp;
 clearPeople:
 DELETE FROM person;
 
+clearUnsaved:
+DELETE FROM unsaved;
+
 -- What was chosen for the phone stays.
 clearSettings:
 DELETE FROM setting WHERE name NOT LIKE 'choice.%';

@@ -79,6 +79,9 @@ class Chatting(
         missing
     }
 
+    /** Has a group read from the server again, for example because someone looks at who asks to join. */
+    suspend fun readGroup(id: String) = change { todo(Work.ReadGroup(id), clock.now(), once = true) }
+
     /** Loads a file that is not on this phone yet. */
     suspend fun load(attachment: Long) = change {
         val row = attachmentQueries.byId(attachment).executeAsOneOrNull() ?: return@change
@@ -238,6 +241,7 @@ class Chatting(
         val row = chatQueries.byId(chat).executeAsOne()
         if (row.marked_unread) {
             chatQueries.setMarkedUnread(false, chat)
+            shareChat(chat, clock.now())
         }
         if (unread.isEmpty()) return@change
         val now = clock.now()
@@ -255,19 +259,50 @@ class Chatting(
     suspend fun saveDraft(chat: Long, text: String) = store.write { chatQueries.setDraft(text.ifBlank { null }, chat) }
 
     /** Puts a chat after the other pinned ones, or takes it from there. */
-    suspend fun pin(chat: Long, pinned: Boolean) = store.write {
+    suspend fun pin(chat: Long, pinned: Boolean) = change {
         chatQueries.setPinned(if (pinned) (chatQueries.lastPin().executeAsOne().MAX ?: 0) + 1 else null, chat)
-        if (pinned) chatQueries.setArchived(false, chat)
+        share(Shared.ACCOUNT, clock.now())
+        if (pinned && chatQueries.byId(chat).executeAsOne().archived) {
+            chatQueries.setArchived(false, chat)
+            shareChat(chat, clock.now())
+        }
     }
 
-    suspend fun archive(chat: Long, archived: Boolean) = store.write { chatQueries.setArchived(archived, chat) }
+    suspend fun archive(chat: Long, archived: Boolean) = change {
+        val wasPinned = chatQueries.byId(chat).executeAsOne().pinned != null
+        chatQueries.setArchived(archived, chat)
+        shareChat(chat, clock.now())
+        if (archived && wasPinned) share(Shared.ACCOUNT, clock.now())
+    }
 
     /** Shows a chat as unread until it is opened, or takes everything in it as read. */
     suspend fun markUnread(chat: Long, unread: Boolean) {
-        if (unread) store.write { chatQueries.setMarkedUnread(true, chat) } else read(chat)
+        if (!unread) return read(chat)
+        change {
+            chatQueries.setMarkedUnread(true, chat)
+            shareChat(chat, clock.now())
+        }
     }
 
-    suspend fun setMuted(chat: Long, until: Long) = store.write { chatQueries.setMuted(until, chat) }
+    suspend fun setMuted(chat: Long, until: Long) = change {
+        chatQueries.setMuted(until, chat)
+        shareChat(chat, clock.now())
+    }
+
+    /** Whoever is blocked can neither write nor call, and does not learn of it. */
+    suspend fun block(chat: Long, blocked: Boolean) = change {
+        val row = chatQueries.byId(chat).executeAsOne()
+        row.person?.let { personQueries.setBlocked(blocked, it) }
+        row.grp?.let { grpQueries.setBlocked(blocked, it) }
+        shareChat(chat, clock.now())
+        tell(News.Blocked)
+    }
+
+    /** What the user wants of all devices of the account, such as whether others see that messages were read. */
+    suspend fun setForAccount(choice: Key<Boolean>, on: Boolean) = change {
+        this[choice] = on
+        share(Shared.ACCOUNT, clock.now())
+    }
 
     /** Answers whoever wrote without being known. */
     suspend fun answer(chat: Long, answer: RequestAnswered.Answer) {
@@ -275,6 +310,8 @@ class Chatting(
         change {
             val row = chatQueries.byId(chat).executeAsOne()
             answer(row, answer, after)
+            shareChat(chat, clock.now())
+            if (answer == RequestAnswered.Answer.BLOCK) tell(News.Blocked)
             tell(News.Answered(row.person?.let(::aciOrNull), row.grp, answer))
             if (answer == RequestAnswered.Answer.ACCEPT) {
                 say(chat, Change.ShowKey)

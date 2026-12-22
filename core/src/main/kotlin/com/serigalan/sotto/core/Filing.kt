@@ -65,13 +65,18 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
             }
             return Said(chat, author, sentAt, null, copy)
         }
+        val new = db.grpQueries.byId(group.id).executeAsOneOrNull() == null
         val chat = db.chatOf(group)
         val row = db.grpQueries.byId(group.id).executeAsOne()
         if (row.blocked) return null
-        if (row.revision < group.revision || row.standing == Standing.UNKNOWN) {
-            todo(Work.ReadGroup(group.id, author.takeIf { row.revision >= 0 && group.revision == row.revision + 1 }))
+        if (new && copy == null && !db.personQueries.byId(author).executeAsOne().known) {
+            // Someone unknown put us into a group; that has to be answered like a message of theirs.
+            if (db[Choice.BLOCK_UNKNOWN] == true) return null
+            chats.setRequest(true, chat)
         }
-        else if (copy == null && db.grpQueries.roleOf(group.id, author).executeAsOneOrNull() !in setOf(Role.MEMBER, Role.ADMIN)) return null
+        if (row.revision < group.revision || row.standing == Standing.UNKNOWN) {
+            todo(Work.ReadGroup(group.id, author.takeIf { new || (row.revision >= 0 && group.revision == row.revision + 1) }))
+        } else if (copy == null && db.grpQueries.roleOf(group.id, author).executeAsOneOrNull() !in setOf(Role.MEMBER, Role.ADMIN)) return null
         return Said(chat, author, sentAt, group.id, copy)
     }
 

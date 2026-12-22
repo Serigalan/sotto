@@ -50,6 +50,9 @@ UPDATE grp SET revision = :revision, title = :title, about = :about, only_admins
   link_asks = :link_asks, standing = :standing, invited_by = :invited_by
 WHERE id = :id;
 
+setRevision:
+UPDATE grp SET revision = :revision WHERE id = :id;
+
 setStanding:
 UPDATE grp SET standing = :standing WHERE id = :id;
 

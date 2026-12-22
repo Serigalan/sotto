@@ -70,7 +70,7 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     /** How far taking over the messages of the main device is; null when there is nothing to take over. */
     val history: StateFlow<HistoryStep?> get() = old.step
     val opener: Opener = EnvelopeOpener(clock, CertificateValidator(Servers.senderRoots))
-    val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock)
+    val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock, groups)
     val uploads: Uploads get() = loader
     val linking: Linking = Provisioning(
         connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },
@@ -113,6 +113,7 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
         Work.KeepKeys -> outcome(keeper.check())
         is Work.ReadProfile -> outcome(profiles.read(work.person))
         Work.ReadStorage -> outcome(storage.read()).also { profiles.refresh() }
+        Work.WriteStorage -> outcome(storage.write())
         is Work.ReadGroup -> outcome(groups.read(work.group, work.by))
         Work.ReadHistory -> old.run()
         is Work.LoadFile -> outcome(loader.load(work.attachment))

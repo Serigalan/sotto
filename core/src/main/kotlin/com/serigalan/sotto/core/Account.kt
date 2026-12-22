@@ -34,6 +34,11 @@ object Account {
     val ACI_REGISTRATION = Key.number("account.aci.registration")
     val PNI_REGISTRATION = Key.number("account.pni.registration")
     val PROFILE_KEY = Key.bytes("account.profile.key")
+    val GIVEN_NAME = Key.text("account.name.given")
+    val FAMILY_NAME = Key.text("account.name.family")
+
+    /** Empty when there is none. */
+    val USERNAME = Key.text("account.username")
 
     /** The recovery key, from which the keys of storage and backups follow. */
     val POOL = Key.text("account.pool")
@@ -60,6 +65,7 @@ fun SottoDb.forgetEverything() = with(wipeQueries) {
     clearChats()
     clearGroups()
     clearPeople()
+    clearUnsaved()
     clearSettings()
 }
 

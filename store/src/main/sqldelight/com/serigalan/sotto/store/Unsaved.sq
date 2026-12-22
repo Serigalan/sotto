@@ -1,0 +1,20 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What was changed here and the account does not know yet, for its other devices: "account", "person:" with the row of
+-- the person, or "group:" with its id. The count tells whether it was changed again in the meantime.
+CREATE TABLE unsaved (
+  what TEXT NOT NULL PRIMARY KEY,
+  count INTEGER NOT NULL
+);
+
+note:
+INSERT OR REPLACE INTO unsaved(what, count) VALUES (:what, 1 + COALESCE((SELECT count FROM unsaved WHERE what = :what), 0));
+
+all:
+SELECT * FROM unsaved;
+
+isNoted:
+SELECT COUNT(*) FROM unsaved WHERE what = :what;
+
+saved:
+DELETE FROM unsaved WHERE what = :what AND count = :count;

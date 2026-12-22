@@ -1,0 +1,6 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+CREATE TABLE unsaved (
+  what TEXT NOT NULL PRIMARY KEY,
+  count INTEGER NOT NULL
+);

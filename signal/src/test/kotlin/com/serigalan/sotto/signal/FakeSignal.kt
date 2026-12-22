@@ -19,6 +19,8 @@ import org.signal.libsignal.protocol.state.PreKeyBundle
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
+import org.signal.libsignal.zkgroup.ServerPublicParams
+import org.signal.libsignal.zkgroup.profiles.ExpiringProfileKeyCredential
 import org.signal.libsignal.zkgroup.profiles.ProfileKey
 import org.whispersystems.signalservice.internal.push.Envelope
 
@@ -48,10 +50,15 @@ internal class FakeSignal(private val clock: Clock) {
 
     /** Its file servers; they are only started where files are sent. */
     val files by lazy { FakeFiles() }
+    val groups by lazy { FakeGroups(clock) }
 
     /** How many messages were handed over sealed and openly. */
     var sealed = 0
     var open = 0
+
+    /** Whether phones send to groups at once, and how many messages came that way. */
+    var crowds = false
+    var crowded = 0
 
     /** Everything is refused with this until it is taken away. */
     var trouble: Handed? = null
@@ -129,7 +136,18 @@ internal class FakeSignal(private val clock: Clock) {
             return Handed.Ok
         }
 
-        override suspend fun toMany(message: ByteArray, sentAt: Long, token: GroupSendFullToken, how: How) = Handed.No("not in this server") to emptyList<ServiceId>()
+        override suspend fun toMany(message: ByteArray, sentAt: Long, token: GroupSendFullToken, how: How): Pair<Handed, List<ServiceId>> {
+            trouble?.let { return it to emptyList() }
+            val many = ToMany.parse(message)
+            groups.check(token, many.recipients.keys)
+            val changes = many.recipients.mapNotNull { (id, devices) -> account(id)?.let { mismatch(id, it, devices.map { (device, registration) -> ForDevice(device, registration, Unit) }) } }.flatMap { it.changes }
+            if (changes.isNotEmpty()) return Handed.Devices(changes) to emptyList()
+            crowded++
+            for ((id, devices) in many.recipients) for ((device, _) in devices) {
+                deliver(id, account(id)!!.devices.getValue(device), Envelope.Type.UNIDENTIFIED_SENDER, many.messageFor(id), sentAt, null)
+            }
+            return Handed.Ok to emptyList()
+        }
 
         override suspend fun certificate(): Reply<SenderCertificate> =
             Reply.Ok(server.issue(signer.privateKey, aci, Optional.empty(), number, own.identity.publicKey.publicKey, clock.now() + 7 * 24 * 3_600_000L))
@@ -162,7 +180,11 @@ internal class FakeSignal(private val clock: Clock) {
         override suspend fun uploadPlace(size: Long): Reply<UploadPlace> = Reply.Ok(files.place())
 
         override suspend fun ownDevices(): Reply<List<Int>> = Reply.Ok(own.devices.keys.filter { it != number })
-        override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> = Reply.No(404)
+        override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> =
+            if (path.startsWith("/v1/certificate/auth/group?")) Reply.Ok(Raw(200, groups.passes(aci).encodeToByteArray(), emptyMap())) else Reply.No(404)
+
+        override suspend fun credential(of: ServiceId.Aci, key: ProfileKey, parameters: ServerPublicParams): Reply<ExpiringProfileKeyCredential> =
+            if (account(of)?.profileKey?.contentEquals(key.serialize()) == true) Reply.Ok(groups.credential(of, key)) else Reply.No(401)
     }
 
     companion object {

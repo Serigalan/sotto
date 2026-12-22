@@ -11,6 +11,8 @@ import org.signal.libsignal.protocol.state.PreKeyBundle
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
+import org.signal.libsignal.zkgroup.ServerPublicParams
+import org.signal.libsignal.zkgroup.profiles.ExpiringProfileKeyCredential
 import org.signal.libsignal.zkgroup.profiles.ProfileKey
 
 /** How a request to Signal went. */
@@ -28,6 +30,13 @@ internal inline fun <T, R> Reply<T>.map(change: (T) -> R): Reply<R> = when (this
     is Reply.Ok -> Reply.Ok(change(value))
     is Reply.Later -> this
     is Reply.No -> this
+}
+
+/** The value; whoever cannot go on without it leaves with why there is none. */
+internal inline fun <T> Reply<T>.or(leave: (Reply<kotlin.Nothing>) -> kotlin.Nothing): T = when (this) {
+    is Reply.Ok -> value
+    is Reply.Later -> leave(this)
+    is Reply.No -> leave(this)
 }
 
 internal fun <T> Reply<T>.orNull(): T? = (this as? Reply.Ok)?.value
@@ -94,6 +103,9 @@ internal interface Service {
 
     /** What someone tells about themselves, readable with their profile key. */
     suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told>
+
+    /** The server's word that someone has a certain profile, to be shown to groups. */
+    suspend fun credential(of: ServiceId.Aci, key: ProfileKey, parameters: ServerPublicParams): Reply<ExpiringProfileKeyCredential>
 
     /** Where a file of [size] bytes may be uploaded to. */
     suspend fun uploadPlace(size: Long): Reply<UploadPlace>

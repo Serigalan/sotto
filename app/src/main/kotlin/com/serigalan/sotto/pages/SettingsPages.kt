@@ -68,6 +68,11 @@ private fun <T> Parts.choose(key: Key<T>, value: T) {
     app.scope.launch { store.write { this[key] = value } }
 }
 
+/** The same for what holds on all devices of the account. */
+private fun Parts.chooseForAccount(key: Key<Boolean>, on: Boolean) {
+    app.scope.launch { engine.chatting.setForAccount(key, on) }
+}
+
 private fun Line.words(words: Words): String = words.text(
     when (this) {
         Line.ONLINE -> R.string.connected
@@ -165,7 +170,7 @@ class PrivacyPage(parts: Parts) : Page(parts) {
         val now by parts.choices.collectAsStateWithLifecycle()
         PrivacyScreen(
             PrivacyUi(now.readReceipts, now.typing, now.blockUnknown), { nav.back() },
-            onReadReceipts = { parts.choose(Choice.READ_RECEIPTS, it) }, onTyping = { parts.choose(Choice.TYPING, it) },
+            onReadReceipts = { parts.chooseForAccount(Choice.READ_RECEIPTS, it) }, onTyping = { parts.chooseForAccount(Choice.TYPING, it) },
             onBlockUnknown = { parts.choose(Choice.BLOCK_UNKNOWN, it) },
         )
     }

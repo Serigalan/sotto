@@ -2,10 +2,12 @@
 package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Choice
 import com.serigalan.sotto.core.GroupMember
 import com.serigalan.sotto.core.GroupState
 import com.serigalan.sotto.core.adopt
 import com.serigalan.sotto.core.chatOf
+import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.person
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.model.Event
@@ -16,12 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
-import mockwebserver3.Dispatcher
-import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
-import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertEquals
@@ -38,13 +35,9 @@ import org.signal.storageservice.storage.protos.groups.Group
 import org.signal.storageservice.storage.protos.groups.GroupAttributeBlob
 import org.signal.storageservice.storage.protos.groups.Member
 import org.whispersystems.signalservice.internal.storage.protos.AccountRecord
+import org.whispersystems.signalservice.internal.storage.protos.CallLinkRecord
 import org.whispersystems.signalservice.internal.storage.protos.ContactRecord
 import org.whispersystems.signalservice.internal.storage.protos.GroupV2Record
-import org.whispersystems.signalservice.internal.storage.protos.ManifestRecord
-import org.whispersystems.signalservice.internal.storage.protos.ReadOperation
-import org.whispersystems.signalservice.internal.storage.protos.StorageItem
-import org.whispersystems.signalservice.internal.storage.protos.StorageItems
-import org.whispersystems.signalservice.internal.storage.protos.StorageManifest
 import org.whispersystems.signalservice.internal.storage.protos.StorageRecord
 
 /** What an account keeps on the server, encrypted there and readable here. */
@@ -54,54 +47,39 @@ class StorageTest {
     private val masterKey = ByteArray(32) { 8 }
     private fun TestScope.server() = FakeSignal { TestPhone.START + currentTime }
 
-    /** A storage server with one version of everything. */
-    private fun storage(version: Long, secret: ByteString, vararg records: Pair<ManifestRecord.Identifier.Type, StorageRecord>): Dispatcher {
-        val keys = StorageKeys(pool)
-        val ids = records.map { ByteArray(16).also(kotlin.random.Random::nextBytes).toByteString() }
-        val items = records.mapIndexed { i, (_, record) -> StorageItem(ids[i], Gcm.encrypt(keys.item(ids[i], secret), record.encode()).toByteString()) }
-        val manifest = ManifestRecord(version = version, identifiers = records.mapIndexed { i, (type, _) -> ManifestRecord.Identifier(ids[i], type) }, recordIkm = secret)
-        return object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val body = when (request.url.encodedPath) {
-                    "/v1/storage/manifest" -> StorageManifest(version, Gcm.encrypt(keys.manifest(version), manifest.encode()).toByteString()).encode()
-                    "/v1/storage/manifest/version/$version" -> return MockResponse(code = 204)
-                    "/v1/storage/read" -> ReadOperation.ADAPTER.decode(request.body!!).readKey.let { asked -> StorageItems(items.filter { it.key in asked }).encode() }
-                    else -> return MockResponse(code = 404)
-                }
-                return MockResponse.Builder().body(Buffer().write(body)).build()
-            }
-        }
-    }
-
-    private fun check(secret: ByteString) = runTest {
-        val phone = TestPhone.account(this, server())
-        val ben = FakeSignal.aci()
-        val web = MockWebServer()
-        web.dispatcher = storage(
-            5, secret,
-            ManifestRecord.Identifier.Type.CONTACT to StorageRecord(
-                contact = ContactRecord(aci = ben, e164 = "+491510000001", systemGivenName = "Ben", systemFamilyName = "Bauer", whitelisted = true, profileKey = ByteArray(32) { 2 }.toByteString()),
-            ),
-            ManifestRecord.Identifier.Type.CONTACT to StorageRecord(contact = ContactRecord(aci = FakeSignal.aci(), givenName = "Eve", blocked = true)),
-            ManifestRecord.Identifier.Type.GROUPV2 to StorageRecord(groupV2 = GroupV2Record(masterKey = masterKey.toByteString(), archived = true)),
-            ManifestRecord.Identifier.Type.ACCOUNT to StorageRecord(
-                account = AccountRecord(
-                    givenName = "Ada", familyName = "Lovelace", readReceipts = true, typingIndicators = false,
-                    pinnedConversations = listOf(AccountRecord.PinnedConversation(contact = AccountRecord.PinnedConversation.Contact(serviceId = ben))),
-                ),
-            ),
-        )
-        web.start()
-        phone.store.write { this[Account.POOL] = pool }
-        val service = object : Service by phone.service {
+    private fun TestPhone.storage(server: FakeStorage): AccountStorage {
+        val service = object : Service by service {
             override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> =
                 Reply.Ok(Raw(200, """{"username":"u","password":"p"}""".encodeToByteArray(), emptyMap()))
         }
-        val reader = AccountStorage(service, Http("test", OkHttpClient()), phone.store, phone.clock, web.url("/").toString().removeSuffix("/"))
-        assertTrue(reader.read() is Reply.Ok)
+        return AccountStorage(service, Http("test", OkHttpClient()), store, clock, server.address)
+    }
+
+    private val ben = FakeSignal.aci()
+    private fun things() = arrayOf(
+        StorageRecord(contact = ContactRecord(aci = ben, e164 = "+491510000001", systemGivenName = "Ben", systemFamilyName = "Bauer", whitelisted = true, profileKey = ByteArray(32) { 2 }.toByteString(), note = "kennt sich aus")),
+        StorageRecord(contact = ContactRecord(aci = FakeSignal.aci(), givenName = "Eve", blocked = true)),
+        StorageRecord(groupV2 = GroupV2Record(masterKey = masterKey.toByteString(), archived = true)),
+        StorageRecord(
+            account = AccountRecord(
+                givenName = "Ada", familyName = "Lovelace", readReceipts = true, typingIndicators = false,
+                pinnedConversations = listOf(
+                    AccountRecord.PinnedConversation(contact = AccountRecord.PinnedConversation.Contact(serviceId = ben)),
+                    AccountRecord.PinnedConversation(releaseNotes = AccountRecord.PinnedConversation.ReleaseNotes()),
+                ),
+            ),
+        ),
+        StorageRecord(callLink = CallLinkRecord(rootKey = ByteArray(16).toByteString())),
+    )
+
+    private fun check(secret: ByteString) = runTest {
+        val phone = TestPhone.account(this, server())
+        val server = FakeStorage(pool, secret).apply { put(*things()) }
+        phone.store.write { this[Account.POOL] = pool }
+        val storage = phone.storage(server)
+        assertTrue(storage.read() is Reply.Ok)
         // Asked again, the server says that nothing is new.
-        assertTrue(reader.read() is Reply.Ok)
-        web.close()
+        assertTrue(storage.read() is Reply.Ok)
         phone.store.read {
             val person = personQueries.byAci(ben).executeAsOne()
             assertEquals("Ben Bauer", personQueries.nameOf(person.id).executeAsOne())
@@ -111,6 +89,63 @@ class StorageTest {
             assertTrue(chatQueries.byGroup(groupId(masterKey)).executeAsOne().archived)
             assertEquals(listOf("Ben Bauer"), personQueries.contacts(1).executeAsList().map { it.name })
         }
+    }
+
+    @Test fun whatIsArrangedHereReachesTheOtherDevices() = runTest {
+        val signal = server()
+        val phone = TestPhone.account(this, signal)
+        val tablet = TestPhone.device(this, signal, phone, 2)
+        val server = FakeStorage(pool).apply { put(*things()) }
+        for (device in listOf(phone, tablet)) {
+            device.store.write { this[Account.POOL] = pool }
+            assertTrue(device.storage(server).read() is Reply.Ok)
+        }
+        val withBen = phone.store.read { chatQueries.byPerson(personQueries.byAci(ben).executeAsOne().id).executeAsOne().id }
+        val group = phone.store.read { chatQueries.byGroup(groupId(masterKey)).executeAsOne().id }
+        phone.engine.chatting.pin(withBen, false)
+        phone.engine.chatting.pin(group, true)
+        phone.engine.chatting.markUnread(withBen, true)
+        phone.engine.chatting.setMuted(withBen, 99)
+        phone.engine.chatting.setForAccount(Choice.READ_RECEIPTS, false)
+
+        // The tablet writes something else first; the phone then looks again before it writes.
+        val before = server.records().size
+        server.meanwhile = { server.put(*server.records().map { r -> r.contact?.takeIf { it.aci == ben }?.let { StorageRecord(contact = it.copy(systemFamilyName = "Berger")) } ?: r }.toTypedArray()) }
+        assertTrue(phone.storage(server).write() is Reply.Ok)
+        assertEquals(1, server.writes)
+        assertEquals(before, server.records().size)
+        assertEquals(before, server.identifiers().size)
+        // Nothing left to say.
+        assertTrue(phone.storage(server).write() is Reply.Ok)
+        assertEquals(1, server.writes)
+
+        val contact = server.records().firstNotNullOf { r -> r.contact?.takeIf { it.aci == ben } }
+        assertEquals("what we do not know stays", "kennt sich aus", contact.note)
+        assertEquals(listOf(true, 99L, "Berger"), listOf(contact.markedUnread, contact.mutedUntilTimestamp, contact.systemFamilyName))
+        val account = server.records().firstNotNullOf { it.account }
+        assertFalse(account.readReceipts)
+        assertEquals("a pin we cannot show stays too", 2, account.pinnedConversations.size)
+
+        assertTrue(tablet.storage(server).read() is Reply.Ok)
+        tablet.store.read {
+            assertEquals("Ben Berger", personQueries.nameOf(personQueries.byAci(ben).executeAsOne().id).executeAsOne())
+            val chat = chatQueries.byPerson(personQueries.byAci(ben).executeAsOne().id).executeAsOne()
+            assertEquals(listOf(null, true, 99L), listOf(chat.pinned, chat.marked_unread, chat.muted_until))
+            chatQueries.byGroup(groupId(masterKey)).executeAsOne().let { assertEquals(1L to false, it.pinned to it.archived) }
+            assertEquals(false, this[Choice.READ_RECEIPTS])
+        }
+    }
+
+    @Test fun readingDoesNotUndoWhatIsNotWrittenYet() = runTest {
+        val phone = TestPhone.account(this, server())
+        val server = FakeStorage(pool).apply { put(*things()) }
+        phone.store.write { this[Account.POOL] = pool }
+        phone.storage(server).read()
+        val withBen = phone.store.read { chatQueries.byPerson(personQueries.byAci(ben).executeAsOne().id).executeAsOne().id }
+        phone.engine.chatting.archive(withBen, true)
+        server.put(*server.records().toTypedArray())
+        phone.storage(server).read()
+        assertTrue(phone.store.read { chatQueries.byId(withBen).executeAsOne().archived })
     }
 
     @Test fun contactsGroupsAndPinsAreTakenOver() = check(ByteArray(32) { 4 }.toByteString())

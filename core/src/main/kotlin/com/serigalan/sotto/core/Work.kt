@@ -85,6 +85,14 @@ sealed interface Work {
         override val lane get() = "storage"
     }
 
+    /** Tells the account what was changed here; see [Shared]. It is read first, so that nothing newer is lost. */
+    @Serializable
+    @SerialName("share")
+    data object WriteStorage : Work {
+        override val kind get() = JobKind.WRITE_STORAGE
+        override val lane get() = "storage"
+    }
+
     @Serializable
     @SerialName("file")
     data class LoadFile(val attachment: Long) : Work {
@@ -182,6 +190,16 @@ sealed interface News {
     @Serializable
     @SerialName("deleted")
     data class Deleted(val aci: String?, val group: String?, val marks: List<Pair<String, Long>>?) : News
+
+    /** Everyone who is blocked, after someone was added or taken off. */
+    @Serializable
+    @SerialName("blocked")
+    data object Blocked : News
+
+    /** A safety number was compared, or no longer counts as compared. */
+    @Serializable
+    @SerialName("verified")
+    data class Verified(val aci: String, val key: String, val verified: Boolean) : News
 
     @Serializable
     @SerialName("ask")

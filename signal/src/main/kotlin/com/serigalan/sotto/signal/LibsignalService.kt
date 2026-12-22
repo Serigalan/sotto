@@ -44,6 +44,9 @@ import org.signal.libsignal.protocol.state.KyberPreKeyRecord
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
+import org.signal.libsignal.zkgroup.ServerPublicParams
+import org.signal.libsignal.zkgroup.profiles.ClientZkProfileOperations
+import org.signal.libsignal.zkgroup.profiles.ExpiringProfileKeyCredential
 import org.signal.libsignal.zkgroup.profiles.ProfileKey
 
 /** Signal's server through libsignal. Where that has a method for something, it is used. */
@@ -174,6 +177,18 @@ internal class LibsignalService(private val connection: Connection, private val 
         }
         val chat = connection.ours ?: return Reply.Later()
         return AuthProfilesService(chat).getProfile(of, key, null, pictures).await().profile(::told)
+    }
+
+    override suspend fun credential(of: ServiceId.Aci, key: ProfileKey, parameters: ServerPublicParams): Reply<ExpiringProfileKeyCredential> {
+        val request = ClientZkProfileOperations(parameters).createProfileKeyCredentialRequestContext(of, key)
+        return nobody({ chat ->
+            when (val result = UnauthProfilesService(chat).getProfileKeyCredential(request, parameters).await()) {
+                is RequestResult.Success -> Reply.Ok(result.result)
+                is RequestResult.RetryableNetworkError -> Reply.Later(result.retryAfter?.toMillis())
+                is RequestResult.ApplicationError -> Reply.No(0, result.cause.javaClass.simpleName)
+                is RequestResult.NonSuccess -> Reply.No(if (result.error is RequestUnauthorizedException) 401 else 404)
+            }
+        }, { Reply.Later() })
     }
 
     override suspend fun uploadPlace(size: Long): Reply<UploadPlace> {

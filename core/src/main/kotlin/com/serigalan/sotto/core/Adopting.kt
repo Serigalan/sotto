@@ -52,25 +52,31 @@ fun SottoDb.adopt(contact: KnownContact): Long? {
     if (contact.aci == null && contact.pni == null && contact.number == null) return null
     val person = person(contact.aci, contact.pni, contact.number)
     if (person == this[Account.SELF]) return person
+    // What was changed here and is not saved there yet is newer than what stands there.
+    val changed = isShared(Shared.person(person))
     personQueries.setContact(contact.name, contact.nickname, contact.accepted && !contact.hidden, person)
     if (!contact.profileName.isNullOrEmpty() && personQueries.byId(person).executeAsOne().profile_name.isNullOrEmpty()) {
         personQueries.setProfile(contact.profileName, null, 0, person)
     }
     if (!contact.username.isNullOrEmpty()) personQueries.setUsername(contact.username, person)
     contact.profileKey?.let { learnProfileKey(person, it) }
-    personQueries.setBlocked(contact.blocked, person)
-    personQueries.setVerified(contact.verified, person)
+    if (!changed) {
+        personQueries.setBlocked(contact.blocked, person)
+        personQueries.setVerified(contact.verified, person)
+    }
     if (contact.gone) personQueries.setGone(true, 0, person)
     val chat = chatQueries.byPerson(person).executeAsOneOrNull()?.id ?: if (contact.aci != null) chatWith(person) else return person
-    adoptFlags(chat, contact.archived, contact.markedUnread, contact.mutedUntil)
+    if (!changed) adoptFlags(chat, contact.archived, contact.markedUnread, contact.mutedUntil)
     if (contact.accepted) chatQueries.setRequest(false, chat)
     return person
 }
 
 fun SottoDb.adopt(known: KnownGroup, now: Long): Long {
     val chat = chatOf(known.group)
-    grpQueries.setBlocked(known.blocked, known.group.id)
-    adoptFlags(chat, known.archived, known.markedUnread, known.mutedUntil)
+    if (!isShared(Shared.group(known.group.id))) {
+        grpQueries.setBlocked(known.blocked, known.group.id)
+        adoptFlags(chat, known.archived, known.markedUnread, known.mutedUntil)
+    }
     if (grpQueries.byId(known.group.id).executeAsOne().revision < 0) todo(Work.ReadGroup(known.group.id), now, once = true)
     return chat
 }
@@ -84,12 +90,17 @@ private fun SottoDb.adoptFlags(chat: Long, archived: Boolean, markedUnread: Bool
 
 fun SottoDb.adopt(account: KnownAccount) {
     val me = self
-    personQueries.setProfile(listOf(account.givenName, account.familyName).filter { it.isNotBlank() }.joinToString(" "), null, 0, me)
-    if (account.username != null) personQueries.setUsername(account.username.ifEmpty { null }, me)
     account.profileKey?.let {
         this[Account.PROFILE_KEY] = it
         learnProfileKey(me, it)
     }
+    if (isShared(Shared.ACCOUNT)) return
+    this[Account.GIVEN_NAME] = account.givenName
+    this[Account.FAMILY_NAME] = account.familyName
+    this[Account.USERNAME] = account.username.orEmpty()
+    val before = personQueries.byId(me).executeAsOne()
+    personQueries.setProfile(listOf(account.givenName, account.familyName).filter { it.isNotBlank() }.joinToString(" "), before.about, before.profile_at, me)
+    personQueries.setUsername(account.username?.ifEmpty { null }, me)
     this[Choice.READ_RECEIPTS] = account.readReceipts
     this[Choice.TYPING] = account.typing
     val notes = chatWith(me)
@@ -122,8 +133,8 @@ class GroupState(
 class GroupMember(val aci: String?, val pni: String?, val role: Role, val profileKey: Bytes? = null, val addedBy: String? = null, val at: Long = 0)
 
 /**
- * Takes over the state of a group and notes in its chat what is new. [by] is who changed it, if that is known.
- * Nothing is noted the first time, when everything is new.
+ * Takes over the state of a group and notes in its chat what is new. [by] is who changed it, if that is known, or who
+ * brought us into it the first time; of all else nothing is noted then, since everything is new.
  */
 fun SottoDb.adopt(id: String, state: GroupState, by: Long?, now: Long) {
     val old = grpQueries.byId(id).executeAsOne()
@@ -154,6 +165,11 @@ fun SottoDb.adopt(id: String, state: GroupState, by: Long?, now: Long) {
     val chat = chatQueries.byGroup(id).executeAsOneOrNull() ?: return
     if (old.revision < 0) {
         if (chat.timer != state.timer) chatQueries.setTimer(state.timer, chat.timer_version, chat.id)
+        // Someone put us into it just now, or it was made on another device of ours. Otherwise it is only new to this phone.
+        if (by == me) chatQueries.touch(now, chat.id)
+        else if (by != null && (standing.isIn || standing == Standing.INVITED)) {
+            addEvent(chat.id, by, Event.Group(if (standing.isIn) GroupNews.ADDED else GroupNews.INVITED, by, listOf(me)), now, now)
+        }
         return
     }
     // Whoever left must not read what is written from now on: the group gets a new key of ours.

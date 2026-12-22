@@ -133,6 +133,12 @@ class Sending(private val store: Store, private val post: Post, private val uplo
             SentCopy(chatQueries.byId(news.chat).executeAsOne().person?.let(::aciOrNull), news.sentAt, it, news.reached)
         }
         is News.Read -> ReadCopy(news.marks.map { Mark(it.first, it.second) })
+        News.Blocked -> BlockedList(
+            personQueries.blocked().executeAsList().mapNotNull(::aciOrNull),
+            personQueries.blocked().executeAsList().mapNotNull { personQueries.byId(it).executeAsOne().takeIf { p -> p.aci == null }?.number },
+            grpQueries.blocked().executeAsList(),
+        )
+        is News.Verified -> VerifiedCopy(news.aci, Bytes.ofBase64(news.key), news.verified)
         is News.Viewed -> Mark(news.author, news.sentAt).let { if (news.once) OnceOpened(it) else ViewedCopy(listOf(it)) }
         is News.Answered -> RequestAnswered(news.aci, news.group, news.answer)
         is News.Changed -> ReadAgain(news.what)
