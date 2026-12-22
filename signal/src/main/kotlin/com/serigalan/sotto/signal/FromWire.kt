@@ -196,9 +196,9 @@ internal object FromWire {
         message.offer?.let { signals += CallSignal(CallSignal.Kind.OFFER, it.id ?: 0, it.opaque?.kept(), video = it.type == CallMessage.Offer.Type.OFFER_VIDEO_CALL) }
         message.answer?.let { signals += CallSignal(CallSignal.Kind.ANSWER, it.id ?: 0, it.opaque?.kept()) }
         for (ice in message.iceUpdate) signals += CallSignal(CallSignal.Kind.ICE, ice.id ?: 0, ice.opaque?.kept())
-        message.hangup?.let { signals += CallSignal(CallSignal.Kind.HANGUP, it.id ?: 0, hangup = it.type?.value ?: 0, device = it.deviceId) }
+        message.hangup?.let { signals += CallSignal(CallSignal.Kind.HANGUP, it.id ?: 0, hangup = CallSignal.Hangup.entries.getOrElse(it.type?.value ?: 0) { CallSignal.Hangup.NORMAL }, device = it.deviceId) }
         message.busy?.let { signals += CallSignal(CallSignal.Kind.BUSY, it.id ?: 0) }
-        message.opaque?.let { signals += CallSignal(CallSignal.Kind.OPAQUE, 0, it.data_?.kept()) }
+        message.opaque?.let { signals += CallSignal(CallSignal.Kind.OPAQUE, 0, it.data_?.kept(), urgent = it.urgency == CallMessage.Opaque.Urgency.HANDLE_IMMEDIATELY) }
         return if (signals.isEmpty()) null else CallSignals(signals, message.destinationDeviceId)
     }
 }

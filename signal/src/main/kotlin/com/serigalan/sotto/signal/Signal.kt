@@ -2,6 +2,7 @@
 package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.CallLine
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Finding
 import com.serigalan.sotto.core.GroupEditing
@@ -83,6 +84,7 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     val finding: Finding = Finder(service, store)
     val profile: ProfileEditing = ProfileEditor(service, store, clock) { worked() }
     val safety: SafetyNumbers = Fingerprints(store, profiles)
+    val calls: CallLine = CallPost(service, http, server, store)
     val uploads: Uploads get() = loader
     val linking: Linking = Provisioning(
         connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },

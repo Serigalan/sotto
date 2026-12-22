@@ -131,6 +131,9 @@ setRead:
 UPDATE message SET unread = 0, expires_at = CASE WHEN timer > 0 AND expires_at IS NULL THEN :now + timer * 1000 ELSE expires_at END
 WHERE id = :id;
 
+setUnread:
+UPDATE message SET unread = 1 WHERE id = :id;
+
 setState:
 UPDATE message SET state = :state WHERE id = :id;
 

@@ -67,7 +67,7 @@ interface Notices {
     fun arrived(message: Long)
     fun readElsewhere(chat: Long)
     fun typing(chat: Long, person: Long, started: Boolean)
-    fun calling(from: Sender, person: Long, signals: CallSignals, sentAt: Long, serverAt: Long)
+    fun calling(from: Sender, person: Long, signals: CallSignals, waited: Long)
     fun groupCall(chat: Long, era: String?)
     fun filesGone()
 }

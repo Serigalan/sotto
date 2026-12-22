@@ -12,6 +12,7 @@ import com.serigalan.sotto.ui.SoundUi
 /** The kinds of notifications, as Android's settings show them. */
 object Channels {
     const val CONNECTION = "connection"
+    private const val CALLS = "calls"
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
@@ -19,6 +20,17 @@ object Channels {
     fun create(context: Context) = manager(context).createNotificationChannel(
         NotificationChannel(CONNECTION, context.getString(Texts.string.connection), NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
     )
+
+    /** For calls that ring; the ringing itself comes from [Alerts]. */
+    fun forCalls(context: Context): String {
+        manager(context).createNotificationChannel(
+            NotificationChannel(CALLS, context.getString(Texts.string.private_calls), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+            },
+        )
+        return CALLS
+    }
 
     /**
      * The channel for messages of a kind with a sound. Android never changes the sound of a channel, so another sound

@@ -100,7 +100,7 @@ class WireTest {
         same(Nothing)
         same(CallSignals(listOf(CallSignal(CallSignal.Kind.OFFER, 5, key)), 1))
         same(CallSignals(listOf(CallSignal(CallSignal.Kind.ICE, 5, key), CallSignal(CallSignal.Kind.ICE, 5, key)), null))
-        same(CallSignals(listOf(CallSignal(CallSignal.Kind.HANGUP, 5, hangup = 2, device = 3)), null))
+        same(CallSignals(listOf(CallSignal(CallSignal.Kind.HANGUP, 5, hangup = CallSignal.Hangup.DECLINED, device = 3)), null))
     }
 
     @Test fun whatOurOwnDevicesTellEachOther() {

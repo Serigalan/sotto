@@ -55,7 +55,8 @@ internal class ArchiveEvents(private val db: SottoDb, private val now: Long, pri
         GroupCall.State.OUTGOING_RING -> CallResult.PLACED
         GroupCall.State.DECLINED -> CallResult.DECLINED
         GroupCall.State.MISSED, GroupCall.State.MISSED_NOTIFICATION_PROFILE -> CallResult.MISSED
-        else -> CallResult.ANSWERED
+        GroupCall.State.JOINED, GroupCall.State.ACCEPTED -> CallResult.ANSWERED
+        else -> CallResult.NOTED
     }
 
     private fun who(id: ByteString?): Long? = aciOf(id, null)?.let { db.person(it) }

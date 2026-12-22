@@ -176,10 +176,10 @@ internal class ToWire(private val profileKey: ByteString?) {
             },
             answer = other?.takeIf { it.kind == CallSignal.Kind.ANSWER }?.let { CallMessage.Answer(it.callId, it.data?.wire()) },
             iceUpdate = ice.map { CallMessage.IceUpdate(it.callId, it.data?.wire()) },
-            hangup = other?.takeIf { it.kind == CallSignal.Kind.HANGUP }?.let { CallMessage.Hangup(it.callId, CallMessage.Hangup.Type.fromValue(it.hangup), it.device) },
+            hangup = other?.takeIf { it.kind == CallSignal.Kind.HANGUP }?.let { CallMessage.Hangup(it.callId, CallMessage.Hangup.Type.fromValue(it.hangup.ordinal), it.device) },
             busy = other?.takeIf { it.kind == CallSignal.Kind.BUSY }?.let { CallMessage.Busy(it.callId) },
             opaque = other?.takeIf { it.kind == CallSignal.Kind.OPAQUE }?.let {
-                CallMessage.Opaque(it.data?.wire(), if (it.hangup == 1) CallMessage.Opaque.Urgency.HANDLE_IMMEDIATELY else CallMessage.Opaque.Urgency.DROPPABLE)
+                CallMessage.Opaque(it.data?.wire(), if (it.urgent) CallMessage.Opaque.Urgency.HANDLE_IMMEDIATELY else CallMessage.Opaque.Urgency.DROPPABLE)
             },
             destinationDeviceId = content.forDevice,
         )

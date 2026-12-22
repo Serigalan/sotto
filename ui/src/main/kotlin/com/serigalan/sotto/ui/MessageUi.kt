@@ -106,6 +106,8 @@ data class ChatUi(
     val foot: Foot = Foot.Write,
     val large: Boolean = false,
     val enterSends: Boolean = false,
+    /** Who is in the call that goes on in this group without us. */
+    val running: String? = null,
     val canCall: Boolean = false,
     val canAttach: Boolean = false,
     val playing: PlayingUi? = null,

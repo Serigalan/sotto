@@ -69,6 +69,7 @@ internal class FakeSignal(private val clock: Clock) {
     /** Its file servers; they are only started where files are sent. */
     val files by lazy { FakeFiles() }
     val groups by lazy { FakeGroups(clock) }
+    val rooms = ToyRooms()
 
     /** How many messages were handed over sealed and openly. */
     var sealed = 0
@@ -237,7 +238,11 @@ internal class FakeSignal(private val clock: Clock) {
 
         override suspend fun ownDevices(): Reply<List<Int>> = Reply.Ok(own.devices.keys.filter { it != number })
         override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> =
-            if (path.startsWith("/v1/certificate/auth/group?")) Reply.Ok(Raw(200, groups.passes(aci, own.pni).encodeToByteArray(), emptyMap())) else Reply.No(404)
+            when {
+                path.startsWith("/v1/certificate/auth/group?") -> Reply.Ok(Raw(200, groups.passes(aci, own.pni).encodeToByteArray(), emptyMap()))
+                path == "/v2/calling/relays" -> Reply.Ok(Raw(200, """{"relays":[{"username":"u","password":"p","ttl":60,"urls":["turn:turn.test"],"urlsWithIps":["turn:192.0.2.1"],"hostname":"turn.test"}]}""".encodeToByteArray(), emptyMap()))
+                else -> Reply.No(404)
+            }
 
         override suspend fun credential(of: ServiceId.Aci, key: ProfileKey, parameters: ServerPublicParams): Reply<ExpiringProfileKeyCredential> =
             if (account(of)?.profileKey?.contentEquals(key.serialize()) == true) Reply.Ok(groups.credential(of, key)) else Reply.No(401)

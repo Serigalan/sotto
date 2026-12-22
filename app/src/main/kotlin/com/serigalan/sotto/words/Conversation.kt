@@ -42,8 +42,17 @@ fun SottoDb.conversation(chat: Long, count: Int, firstNew: Long?, words: Words):
         entries = entries(messages, group != null, firstNew, words, names),
         more = messages.size == count,
         foot = foot(row, words, names),
+        canCall = canCall(row, names),
         members = members.map { PersonUi(it.person, names.of(it.person)) },
     )
+}
+
+/** Whether a call can be begun here: with whoever knows us, or in a group we belong to and may write in. */
+private fun SottoDb.canCall(row: Chat_row, names: Names): Boolean {
+    val person = row.person
+    if (row.request || row.person_blocked == true || row.grp_blocked == true) return false
+    if (person != null) return person != names.self && personQueries.byId(person).executeAsOne().aci != null
+    return row.standing == Standing.ADMIN || (row.standing == Standing.MEMBER && row.only_admins_write != true)
 }
 
 private fun subtitle(row: Chat_row, words: Words): String? = if (row.timer > 0) words.text(R.string.disappearing_after, words.times.span(row.timer)) else null

@@ -83,13 +83,14 @@ class Words(private val context: Context, now: () -> Long) {
 
     fun event(event: Event, names: Names): String = when (event) {
         is Event.Call -> when {
-            event.group -> text(R.string.group_call)
+            event.group -> text(if (event.result == CallResult.MISSED) R.string.group_call_missed else R.string.group_call)
             else -> text(
                 when (event.result) {
                     CallResult.MISSED -> R.string.call_missed
                     CallResult.ANSWERED -> R.string.call_answered
                     CallResult.DECLINED -> R.string.call_declined
                     CallResult.PLACED -> R.string.call_placed
+                    CallResult.NOTED -> R.string.ongoing_call
                 },
             )
         }

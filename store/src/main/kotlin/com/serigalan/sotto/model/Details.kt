@@ -72,7 +72,7 @@ enum class Other { STICKER, PAYMENT, GIFT, STORY_REPLY, NEWER }
 sealed interface Event {
     @Serializable
     @SerialName("call")
-    data class Call(val video: Boolean = false, val group: Boolean = false, val result: CallResult) : Event
+    data class Call(val video: Boolean = false, val group: Boolean = false, val result: CallResult, /** The same on all devices. */ val id: Long? = null) : Event
 
     @Serializable
     @SerialName("timer")
@@ -93,8 +93,12 @@ sealed interface Event {
     data class Group(val what: GroupNews, val by: Long? = null, val people: List<Long> = emptyList(), val text: String? = null) : Event
 }
 
+/** What became of a call, as far as we are concerned; the later one counts when devices tell different things. */
 @Serializable
-enum class CallResult { MISSED, ANSWERED, DECLINED, PLACED }
+enum class CallResult {
+    /** There was a call in a group, and nobody waited for us. */
+    NOTED, MISSED, DECLINED, ANSWERED, PLACED,
+}
 
 @Serializable
 enum class GroupNews {

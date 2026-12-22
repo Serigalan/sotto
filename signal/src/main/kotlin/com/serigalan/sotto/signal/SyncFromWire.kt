@@ -112,8 +112,11 @@ internal object SyncFromWire {
     }
 
     private fun call(event: SyncMessage.CallEvent): CallCopy? = CallCopy(
-        callId = event.callId ?: return null, conversation = event.conversationId?.kept() ?: return null,
-        video = event.type == SyncMessage.CallEvent.Type.VIDEO_CALL, group = event.type == SyncMessage.CallEvent.Type.GROUP_CALL,
+        callId = event.callId ?: return null,
+        aci = event.conversationId?.takeIf { event.type == SyncMessage.CallEvent.Type.AUDIO_CALL || event.type == SyncMessage.CallEvent.Type.VIDEO_CALL }?.let { aciOf(it, null) },
+        group = event.conversationId?.takeIf { event.type == SyncMessage.CallEvent.Type.GROUP_CALL }?.base64(),
+        room = event.conversationId?.takeIf { event.type == SyncMessage.CallEvent.Type.AD_HOC_CALL }?.kept(),
+        video = event.type == SyncMessage.CallEvent.Type.VIDEO_CALL,
         outgoing = event.direction == SyncMessage.CallEvent.Direction.OUTGOING,
         accepted = when (event.event) {
             SyncMessage.CallEvent.Event.ACCEPTED -> true

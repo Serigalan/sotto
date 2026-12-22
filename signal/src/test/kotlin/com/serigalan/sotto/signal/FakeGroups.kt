@@ -28,6 +28,7 @@ import org.signal.libsignal.zkgroup.profiles.ProfileKey
 import org.signal.libsignal.zkgroup.profiles.ProfileKeyCredentialPresentation
 import org.signal.libsignal.zkgroup.profiles.ServerZkProfileOperations
 import org.signal.storageservice.storage.protos.groups.AccessControl.AccessRequired
+import org.signal.storageservice.storage.protos.groups.ExternalGroupCredential
 import org.signal.storageservice.storage.protos.groups.Group
 import org.signal.storageservice.storage.protos.groups.GroupChange
 import org.signal.storageservice.storage.protos.groups.GroupChangeResponse
@@ -108,6 +109,7 @@ internal class FakeGroups(private val clock: Clock) {
                 ok(GroupResponse(new).encode())
             }
             group == null -> no(404)
+            path == "/v2/groups/token" -> if (member == null) no(403) else ok(ExternalGroupCredential("proof").encode())
             path.startsWith("/v2/groups/join/") -> when {
                 group.members_banned.any { it.userId == who } -> no(403, "banned")
                 path.substringAfterLast('/') != url(group.inviteLinkPassword) || group.accessControl?.addFromInviteLink !in OPEN -> no(403)

@@ -25,6 +25,7 @@ import org.signal.libsignal.zkgroup.auth.AuthCredentialWithPniResponse
 import org.signal.libsignal.zkgroup.auth.ClientZkAuthOperations
 import org.signal.libsignal.zkgroup.groups.GroupMasterKey
 import org.signal.libsignal.zkgroup.groups.GroupSecretParams
+import org.signal.storageservice.storage.protos.groups.ExternalGroupCredential
 import org.signal.storageservice.storage.protos.groups.Group
 import org.signal.storageservice.storage.protos.groups.GroupChange
 import org.signal.storageservice.storage.protos.groups.GroupChangeResponse
@@ -94,6 +95,9 @@ internal class GroupServer(
         val answer = ask(secret, path, { patch(actions.encode().toRequestBody(BINARY)) }) { GroupChangeResponse.ADAPTER.decode(it) }.or { return it }
         return answer.group_change?.let { Reply.Ok(it) } ?: Reply.No(0, "no change")
     }
+
+    /** Shows the server for calls that we belong to a group. */
+    suspend fun token(secret: GroupSecretParams): Reply<String> = ask(secret, "/v2/groups/token", { this }) { ExternalGroupCredential.ADAPTER.decode(it).token }
 
     /** What the server tells whoever only has the link. */
     suspend fun look(secret: GroupSecretParams, link: ByteArray): Reply<GroupJoinInfo> = ask(secret, "/v2/groups/join/${url(link)}", { this }) { GroupJoinInfo.ADAPTER.decode(it) }

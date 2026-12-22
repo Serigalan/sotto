@@ -128,9 +128,10 @@ internal class SyncToWire(private val wire: ToWire) {
     }
 
     private fun call(copy: CallCopy) = SyncMessage.CallEvent(
-        conversationId = copy.conversation.wire(), callId = copy.callId, timestamp = copy.at,
+        conversationId = copy.aci?.let(::aciBytes) ?: copy.group?.let(::bytes) ?: copy.room?.wire(), callId = copy.callId, timestamp = copy.at,
         type = when {
-            copy.group -> SyncMessage.CallEvent.Type.GROUP_CALL
+            copy.room != null -> SyncMessage.CallEvent.Type.AD_HOC_CALL
+            copy.group != null -> SyncMessage.CallEvent.Type.GROUP_CALL
             copy.video -> SyncMessage.CallEvent.Type.VIDEO_CALL
             else -> SyncMessage.CallEvent.Type.AUDIO_CALL
         },

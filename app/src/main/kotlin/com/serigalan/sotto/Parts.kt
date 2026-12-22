@@ -2,10 +2,14 @@
 package com.serigalan.sotto
 
 import android.app.ActivityManager
+import com.serigalan.sotto.calls.RingRtc
 import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.CallEngine
+import com.serigalan.sotto.core.Calling
 import com.serigalan.sotto.core.Engine
 import com.serigalan.sotto.core.Finding
 import com.serigalan.sotto.core.GroupEditing
+import com.serigalan.sotto.core.Heard
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Key
 import com.serigalan.sotto.core.Line
@@ -17,6 +21,9 @@ import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.isLinked
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.core.todo
+import com.serigalan.sotto.device.CallAlerts
+import com.serigalan.sotto.device.CallAudio
+import com.serigalan.sotto.device.CallService
 import com.serigalan.sotto.device.ConnectionService
 import com.serigalan.sotto.device.Happened
 import com.serigalan.sotto.device.Networks
@@ -63,7 +70,7 @@ open class Parts(val app: App, val store: Store) {
 
     /** What the user chose; there from the first moment on. */
     val choices: StateFlow<Choices> = store.live(Table.SETTING) { Choices.of(this) }.stateIn(scope, SharingStarted.Eagerly, Choices.of(store.db))
-    val notifier = Notifier(app, store, words, scope, { choices.value.alert(it) }) { scope.launch { sweep() } }
+    val notifier = Notifier(app, store, words, scope, { choices.value.alert(it) }, { scope.launch { sweep() } }) { calling }
 
     /** The files of messages, encrypted one by one. */
     val media = MediaFiles(File(app.filesDir, "media"))
@@ -76,6 +83,17 @@ open class Parts(val app: App, val store: Store) {
     open val finding: Finding get() = signal.finding
     open val profile: ProfileEditing get() = signal.profile
     open val safety: SafetyNumbers get() = signal.safety
+
+    val calling: Calling by lazy {
+        Calling(store, signal.post, signal.calls, app.clock, engine.times, notifier, sound, engine.jobs::nudge, ::callEngine)
+    }
+
+    /** What carries the voices; a test has nothing to say. */
+    protected open fun callEngine(report: (Heard) -> Unit): CallEngine =
+        store.db.run { this[Account.ACI]!! to this[Account.DEVICE]!!.toInt() }.let { (self, device) -> RingRtc(app, self, device, report) }
+
+    val sound: CallAudio = CallAudio(app) { calling.hangUp() }
+    val ringing = CallAlerts(app, this)
     val pictures = PictureShelf(store, media)
     val outside = Outside(app, media)
     val player = VoicePlayer(app, scope)
@@ -137,6 +155,9 @@ open class Parts(val app: App, val store: Store) {
             running = scope.launch {
                 ConnectionService.start(app)
                 val working = launch { engine.run() }
+                launch(Dispatchers.Default.limitedParallelism(1)) { calling.run() }
+                launch { ringing.watch() }
+                launch { CallService.follow(app, this@Parts) }
                 launch { keepUp() }
                 signal.run(engine.inbox::keep, engine.jobs::nudge)
                 // The server does not want this device or this version any more.

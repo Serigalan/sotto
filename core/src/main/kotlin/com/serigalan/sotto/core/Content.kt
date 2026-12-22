@@ -99,8 +99,17 @@ data class Receipt(val kind: Kind, val times: List<Long>) : Content {
 }
 
 /** A signal for the calling engine; the bytes are its own. */
-data class CallSignal(val kind: Kind, val callId: Long, val data: Bytes? = null, val video: Boolean = false, val hangup: Int = 0, val device: Int? = null) {
+data class CallSignal(
+    val kind: Kind, val callId: Long, val data: Bytes? = null, val video: Boolean = false, val hangup: Hangup = Hangup.NORMAL,
+    /** With a hangup: which device of ours or theirs is meant. */
+    val device: Int? = null,
+    /** With what phones in a call of several say: that it cannot wait, such as ringing. */
+    val urgent: Boolean = false,
+) {
     enum class Kind { OFFER, ANSWER, ICE, HANGUP, BUSY, OPAQUE }
+
+    /** In the order of their numbers on the wire. */
+    enum class Hangup { NORMAL, ACCEPTED, DECLINED, BUSY, NEED_PERMISSION }
 }
 
 /** Several signals in one message, such as routes of a call. */
@@ -168,8 +177,8 @@ data class Ask(val what: What) : SyncContent {
     enum class What { CONTACTS, BLOCKED, CONFIGURATION, KEYS }
 }
 
-/** What happened to a call on another device. */
-data class CallCopy(val callId: Long, val conversation: Bytes, val video: Boolean, val group: Boolean, val outgoing: Boolean, val accepted: Boolean?, val at: Long) : SyncContent
+/** What happened to a call on another device: with someone, by account, with a group, by id, or with a link. */
+data class CallCopy(val callId: Long, val aci: String?, val group: String?, val room: Bytes?, val video: Boolean, val outgoing: Boolean, val accepted: Boolean?, val at: Long) : SyncContent
 
 data class CallLinkCopy(val rootKey: Bytes, val adminKey: Bytes?) : SyncContent
 
@@ -184,5 +193,7 @@ class Letter(
     val content: Content,
     /** Came without the server learning who sent it. */
     val sealed: Boolean,
+    /** How long it lay on the server until we could be reached, in milliseconds. */
+    val waited: Long = 0,
     val profileKey: Bytes? = null,
 )

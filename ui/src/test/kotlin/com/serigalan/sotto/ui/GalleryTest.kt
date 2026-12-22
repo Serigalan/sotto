@@ -189,6 +189,21 @@ class GalleryTest : ScreenTest() {
         }
     }
 
+    @Test fun calls() {
+        val people = listOf(SpeakerUi(1, "Ada Lovelace", false), SpeakerUi(2, "Grace Hopper", true), SpeakerUi(3, "Clara Schumann", false))
+        shot("80-call") { CallScreen(CallUi("Ada Lovelace", "2:41", CallUi.Phase.ON), CallActions()) }
+        shot("80-call-loud") { CallScreen(CallUi("Bernhard Riemann-Weierstraß", "Klingelt…", CallUi.Phase.ON, muted = true, route = RouteUi.Kind.SPEAKER), CallActions()) }
+        shot("81-call-in") { CallScreen(CallUi("Ada Lovelace", "Eingehender Anruf…", CallUi.Phase.INCOMING), CallActions()) }
+        shot("81-call-locked") { CallScreen(CallUi("Ada Lovelace", "Eingehender Anruf…", CallUi.Phase.INCOMING, locked = true), CallActions()) }
+        shot("82-call-over") { CallScreen(CallUi("Ada Lovelace", "Keine Antwort", CallUi.Phase.OVER), CallActions()) }
+        shot("83-group") { CallScreen(CallUi("Lesekreis", "1:08 · 4 im Anruf", CallUi.Phase.ON, speakers = people), CallActions()) }
+        shot("83-group-alone") { CallScreen(CallUi("Lesekreis", "0:03 · 1 im Anruf", CallUi.Phase.ON, speakers = emptyList(), route = RouteUi.Kind.BLUETOOTH, manyRoutes = true), CallActions()) }
+        shot("84-host") { CallScreen(CallUi("Sonntagsrunde", "1:08 · 4 im Anruf", CallUi.Phase.ON, speakers = people.map { it.copy(canRemove = true) }, asking = AskingUi(9, "Emmy Noether", 2)), CallActions()) }
+        shot("84-waiting") { CallScreen(CallUi("Sonntagsrunde", "Wartet auf Einlass", CallUi.Phase.ON, speakers = emptyList(), notice = "Du trittst bei, sobald dich jemand hereinlässt."), CallActions()) }
+        shot("85-routes") { RoutesScreen(listOf(RouteUi(1, RouteUi.Kind.PHONE, "Telefon"), RouteUi(2, RouteUi.Kind.SPEAKER, "Lautsprecher"), RouteUi(3, RouteUi.Kind.BLUETOOTH, "Kopfhörer Pro")), 3, {}, {}) }
+        shot("86-running") { ChatScreen(group.copy(running = "Grace, Clara, David, Emmy"), remember { ChatPlace() }, remember { ComposerState() }, ChatActions()) }
+    }
+
     @Test fun profile() {
         shot("70-profile") { ProfileScreen(ProfileUi("Emma Meier", "Unterwegs", "emma.42", true), {}, {}, {}, {}, {}) }
         shot("71-name") { NameScreen("Emma", "Meier", SaveUi(), {}, { _, _ -> }) }

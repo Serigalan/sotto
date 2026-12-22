@@ -9,6 +9,7 @@ import com.serigalan.sotto.App
 import com.serigalan.sotto.MainActivity
 import com.serigalan.sotto.R
 import com.serigalan.sotto.core.CallSignals
+import com.serigalan.sotto.core.Calling
 import com.serigalan.sotto.core.LONG_TEXT
 import com.serigalan.sotto.core.Notices
 import com.serigalan.sotto.core.Sender
@@ -38,6 +39,8 @@ class Notifier(
     private val chosen: (NotifyKind) -> NotifyUi,
     /** Removes the files of messages that are gone. */
     private val sweep: () -> Unit,
+    /** Whoever has to know of what other phones say about calls. */
+    private val calling: () -> Calling,
 ) : Notices {
     private val manager = app.getSystemService(NotificationManager::class.java)
     val alerts = Alerts(app)
@@ -135,8 +138,8 @@ class Notifier(
         }
     }
 
-    override fun calling(from: Sender, person: Long, signals: CallSignals, sentAt: Long, serverAt: Long) = Unit
-    override fun groupCall(chat: Long, era: String?) = Unit
+    override fun calling(from: Sender, person: Long, signals: CallSignals, waited: Long) = calling().received(from, person, signals, waited)
+    override fun groupCall(chat: Long, era: String?) = calling().groupCalled(chat)
     override fun filesGone() = sweep()
 
     private companion object {

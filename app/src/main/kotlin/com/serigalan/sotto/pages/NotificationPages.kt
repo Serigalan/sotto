@@ -27,7 +27,7 @@ class NotificationsPage(parts: Parts) : Page(parts) {
     @Composable
     override fun Show() {
         val now by parts.choices.collectAsStateWithLifecycle()
-        NotificationsScreen(now.alerts.filterKeys { !it.call }, { nav.back() }) { nav.open(NotifyPage(parts, it)) }
+        NotificationsScreen(now.alerts, { nav.back() }) { nav.open(NotifyPage(parts, it)) }
     }
 }
 

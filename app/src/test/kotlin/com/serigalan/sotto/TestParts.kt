@@ -2,6 +2,8 @@
 package com.serigalan.sotto
 
 import com.serigalan.sotto.core.Bytes
+import com.serigalan.sotto.core.CallEngine
+import com.serigalan.sotto.core.CallSignal
 import com.serigalan.sotto.core.FindResult
 import com.serigalan.sotto.core.Finding
 import com.serigalan.sotto.core.GroupEdit
@@ -10,10 +12,14 @@ import com.serigalan.sotto.core.GroupLinkResult
 import com.serigalan.sotto.core.GroupPreview
 import com.serigalan.sotto.core.GroupRef
 import com.serigalan.sotto.core.GroupResult
+import com.serigalan.sotto.core.Heard
+import com.serigalan.sotto.core.HttpAnswer
 import com.serigalan.sotto.core.ProfileEditing
 import com.serigalan.sotto.core.ProfileResult
+import com.serigalan.sotto.core.Relay
 import com.serigalan.sotto.core.SafetyNumber
 import com.serigalan.sotto.core.SafetyNumbers
+import com.serigalan.sotto.core.Sender
 import com.serigalan.sotto.core.Wanted
 import com.serigalan.sotto.core.changedProfile
 import com.serigalan.sotto.core.changedUsername
@@ -122,6 +128,63 @@ class TestParts(app: App, store: Store) : Parts(app, store) {
     override val safety = object : SafetyNumbers {
         override suspend fun with(person: Long) = SafetyNumber("1234567890".repeat(6), Bytes(ByteArray(70)))
         override suspend fun compare(person: Long, scanned: ByteArray) = true
+    }
+
+    /** What the calling engine was told, and the way to report something in its name. */
+    val told = ArrayList<String>()
+    lateinit var report: (Heard) -> Unit
+
+    override fun callEngine(report: (Heard) -> Unit): CallEngine = object : CallEngine {
+        init {
+            this@TestParts.report = report
+        }
+
+        override fun call(aci: String) {
+            told += "call $aci"
+            report(Heard.Starts(aci, 7, outgoing = true))
+        }
+
+        override fun proceed(call: Long, relays: List<Relay>) {
+            told += "proceed"
+        }
+
+        override fun signal(from: Sender, signal: CallSignal, age: Long, theirKey: Bytes, ourKey: Bytes) = Unit
+        override fun handedOver(call: Long, done: Boolean) = Unit
+
+        override fun accept(call: Long) {
+            told += "accept"
+            report(Heard.Moves(TestApp.ADA, Heard.Moves.What.CONNECTED))
+        }
+
+        override fun drop(call: Long) = Unit
+        override fun hangUp() = report(Heard.Ends(TestApp.ADA, Heard.Why.WE_HUNG_UP))
+
+        override fun mute(on: Boolean) {
+            told += "mute $on"
+        }
+
+        override fun message(from: Sender, data: Bytes, age: Long) = Unit
+        override fun answered(request: Long, answer: HttpAnswer?) = Unit
+
+        override fun open(group: String) {
+            told += "open $group"
+            report(Heard.Room(Heard.Room.Connected.YES, Heard.Room.Joined.YES))
+            report(Heard.Speakers(listOf(Triple(1L, TestApp.ADA, false), Triple(2L, TestApp.GRACE, true))))
+        }
+
+        override fun enter() = Unit
+        override fun prove(proof: Bytes) = Unit
+        override fun members(members: List<Pair<String, Bytes>>) = Unit
+
+        override fun muteThere(on: Boolean) {
+            told += "mute there $on"
+        }
+
+        override fun ringAll() = Unit
+        override fun leave() = report(Heard.RoomEnds(Heard.Why.WE_HUNG_UP))
+        override fun declineRing(group: String, ring: Long) = Unit
+        override fun peek(group: String, proof: Bytes, members: List<Pair<String, Bytes>>) = Unit
+        override fun numberOf(era: String) = era.hashCode().toLong()
     }
 
     companion object {

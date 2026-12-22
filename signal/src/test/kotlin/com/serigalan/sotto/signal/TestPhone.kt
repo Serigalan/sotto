@@ -5,6 +5,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Bytes
 import com.serigalan.sotto.core.CallSignals
+import com.serigalan.sotto.core.Calling
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Engine
 import com.serigalan.sotto.core.GroupRef
@@ -13,6 +14,7 @@ import com.serigalan.sotto.core.Notices
 import com.serigalan.sotto.core.Outcome
 import com.serigalan.sotto.core.Power
 import com.serigalan.sotto.core.Sender
+import com.serigalan.sotto.core.Times
 import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.chatOf
 import com.serigalan.sotto.core.chatWith
@@ -49,12 +51,12 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     private val registration = Random.nextInt(1, 16000)
     val service = server.seenBy(aci, number)
     val keeper = KeyKeeper(service, store, clock)
-    private val notices = object : Notices {
+    private val notices: Notices = object : Notices {
         override fun arrived(message: Long) { told += "arrived" }
         override fun readElsewhere(chat: Long) = Unit
         override fun typing(chat: Long, person: Long, started: Boolean) { told += if (started) "writes" else "rests" }
-        override fun calling(from: Sender, person: Long, signals: CallSignals, sentAt: Long, serverAt: Long) = Unit
-        override fun groupCall(chat: Long, era: String?) = Unit
+        override fun calling(from: Sender, person: Long, signals: CallSignals, waited: Long) { calling.received(from, person, signals, waited) }
+        override fun groupCall(chat: Long, era: String?) { calling.groupCalled(chat) }
         override fun filesGone() = Unit
     }
     private val power = object : Power {
@@ -67,8 +69,9 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     val media = MediaFiles(File(folder, "media"))
     private val loader = Loader(service, Files(Http("test", OkHttpClient())) { server.files.address }, media, store, clock, File(folder, "work"))
     private val groupServer = GroupServer(service, Http("test", OkHttpClient()), store, clock, server.groups.parameters, server.groups.address)
+    private val post = PostOffice(service, store, Certificate(service, store, clock), clock, groupServer.takeIf { server.crowds })
     val engine = Engine(
-        store, media, EnvelopeOpener(clock, server.validator), PostOffice(service, store, Certificate(service, store, clock), clock, groupServer.takeIf { server.crowds }),
+        store, media, EnvelopeOpener(clock, server.validator), post,
         loader, clock, power, MutableStateFlow(true), notices, elsewhere = { work ->
             when (work) {
                 is Work.LoadFile -> loader.load(work.attachment)
@@ -78,6 +81,12 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
             Outcome.Done
         },
     )
+    /** Whether this phone talks over the mobile network. */
+    var busy = false
+    lateinit var voices: ToyEngine
+    val calling: Calling = Calling(store, post, CallPost(service, Http("test", OkHttpClient()), groupServer, store), clock, Times(clock), notices, { busy }, { engine.jobs.nudge() }) { report ->
+        ToyEngine(aci, number, server.rooms, report).also { voices = it }
+    }
     val groups by lazy { GroupEditor(service, groupServer, store, clock) { engine.jobs.nudge() } }
     val finder = Finder(service, store)
     val profile = ProfileEditor(service, store, clock) { engine.jobs.nudge() }
@@ -103,6 +112,7 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
         account.devices[number] = FakeSignal.Device(number, registration) { envelope, at -> engine.inbox.keep(envelope, at) }
         keeper.check()
         scope.launch { engine.run() }
+        scope.launch { calling.run() }
         return this
     }
 

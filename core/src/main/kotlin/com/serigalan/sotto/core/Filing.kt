@@ -43,7 +43,7 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
                 val chat = if (content.group != null) chats.byGroup(content.group).executeAsOneOrNull() else chats.byPerson(author).executeAsOneOrNull()
                 if (chat != null) after.tell { it.typing(chat.id, author, content.started) }
             }
-            is CallSignals -> after.tell { it.calling(letter.from, author, content, letter.sentAt, letter.serverAt) }
+            is CallSignals -> after.tell { it.calling(letter.from, author, content, letter.waited) }
             is Unopened -> todo(Work.SendAgain(letter.from.aci, letter.from.device, content.error.base64()))
             is SyncContent, Nothing -> Unit
         }

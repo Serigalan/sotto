@@ -201,6 +201,11 @@ sealed interface News {
     @SerialName("verified")
     data class Verified(val aci: String, val key: String, val verified: Boolean) : News
 
+    /** How a call went that was begun, answered or declined here. */
+    @Serializable
+    @SerialName("called")
+    data class Called(val call: Long, val aci: String?, val group: String?, val outgoing: Boolean, val accepted: Boolean, val at: Long) : News
+
     @Serializable
     @SerialName("ask")
     data class Wanted(val what: Ask.What) : News

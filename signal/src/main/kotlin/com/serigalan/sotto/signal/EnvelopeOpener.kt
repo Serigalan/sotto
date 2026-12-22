@@ -70,7 +70,7 @@ internal class EnvelopeOpener(private val clock: Clock, private val validator: C
         } catch (e: Exception) {
             return failed(ring, e, wire.type, source?.let { Sender(it, device) }, bytes, sentAt)
         }
-        return read(db, ring, plain, sentAt, serverAt)
+        return read(db, ring, plain, sentAt, serverAt, waited = wire.serverTimestamp?.let { serverAt - it } ?: 0)
     }
 
     /** Which identity is meant; null when it is none of ours. */
@@ -100,7 +100,7 @@ internal class EnvelopeOpener(private val clock: Clock, private val validator: C
         return Plain(sender, padded, sealed = false)
     }
 
-    private fun read(db: SottoDb, ring: Keyring, plain: Plain, sentAt: Long, serverAt: Long): Opened {
+    private fun read(db: SottoDb, ring: Keyring, plain: Plain, sentAt: Long, serverAt: Long, waited: Long): Opened {
         val wire = try {
             Content.ADAPTER.decode(Padding.strip(plain.padded))
         } catch (_: IOException) {
@@ -119,7 +119,7 @@ internal class EnvelopeOpener(private val clock: Clock, private val validator: C
         // The time outside of the encryption has to be the one inside.
         if (data?.timestamp != null && data.timestamp != sentAt) return Opened.Skip
         val content = FromWire.read(wire) ?: return Opened.Skip
-        return Opened.Read(Letter(plain.sender, sentAt, serverAt, content, plain.sealed, data?.profileKey?.kept()))
+        return Opened.Read(Letter(plain.sender, sentAt, serverAt, content, plain.sealed, waited, data?.profileKey?.kept()))
     }
 
     /** Someone we know by the phone number only answers with the account. What the number's key signed is the proof. */

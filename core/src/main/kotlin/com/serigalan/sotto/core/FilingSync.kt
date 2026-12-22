@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.core
 
+import com.serigalan.sotto.model.CallResult
 import com.serigalan.sotto.model.MessageState
 import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.store.Chat
@@ -43,7 +44,8 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
                 db.personQueries.setKnown(false, person)
             }
             is VerifiedCopy -> verified(content)
-            is ContactsCopy, is Ask, is CallCopy, is CallLinkCopy -> Unit
+            is CallCopy -> called(content)
+            is ContactsCopy, is Ask, is CallLinkCopy -> Unit
         }
     }
 
@@ -54,6 +56,15 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
         else if (!known.key.contentEquals(copy.key.array)) return
         else if (copy.verified) db.keysQueries.approve(copy.aci)
         db.personQueries.setVerified(copy.verified, db.person(copy.aci))
+    }
+
+    /** A call was begun, answered or declined on another device. */
+    private fun called(copy: CallCopy) {
+        val accepted = copy.accepted ?: return
+        val partner = copy.aci?.let { Partner.Person(db.person(it)) } ?: copy.group?.let { Partner.Group(it) } ?: return
+        val result = if (copy.outgoing) CallResult.PLACED else if (accepted) CallResult.ANSWERED else CallResult.DECLINED
+        db.noteCall(partner, (partner as? Partner.Person)?.person.takeIf { !copy.outgoing }, result, copy.callId, copy.at, now)
+        db.chatOf(partner)?.let { chat -> after.tell { it.readElsewhere(chat) } }
     }
 
     private fun message(mark: Mark) = messages.named(db.person(mark.author), mark.sentAt).executeAsOneOrNull()

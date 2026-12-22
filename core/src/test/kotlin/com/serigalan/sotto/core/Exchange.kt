@@ -57,7 +57,7 @@ class Phone(val exchange: Exchange, test: TestScope, val name: String, val devic
         override fun arrived(message: Long) { told += "arrived" }
         override fun readElsewhere(chat: Long) { told += "read" }
         override fun typing(chat: Long, person: Long, started: Boolean) { told += "typing $started" }
-        override fun calling(from: Sender, person: Long, signals: CallSignals, sentAt: Long, serverAt: Long) { told += "call" }
+        override fun calling(from: Sender, person: Long, signals: CallSignals, waited: Long) { told += "call" }
         override fun groupCall(chat: Long, era: String?) = Unit
         override fun filesGone() = Unit
     }

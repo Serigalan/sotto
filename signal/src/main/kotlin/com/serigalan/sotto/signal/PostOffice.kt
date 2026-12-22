@@ -2,6 +2,7 @@
 package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.CallSignals
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Content
 import com.serigalan.sotto.core.GroupRef
@@ -54,7 +55,7 @@ internal class PostOffice(
         if (content is Unopened) return complain(aci, content, sentAt)
         val proof = store.read { if (personQueries.byAci(aci).executeAsOneOrNull()?.wants_proof == true) numberProof() else null }
         val bytes = ToWire().write(content, sentAt).copy(pniSignatureMessage = proof).encode()
-        val hint = if (content is Typing || content is Receipt) Hint.IMPLICIT else Hint.RESENDABLE
+        val hint = if (content is Typing || content is Receipt || content is CallSignals) Hint.IMPLICIT else Hint.RESENDABLE
         return send(aci, bytes, sentAt, how, hint, null)
     }
 
@@ -62,7 +63,7 @@ internal class PostOffice(
     override suspend fun toGroup(group: GroupRef, acis: List<String>, content: Content, sentAt: Long, how: How): Map<String, Sent> = coroutineScope {
         val bytes = ToWire().write(content, sentAt).encode()
         val id = Base64.getDecoder().decode(group.id)
-        val hint = if (content is Typing) Hint.IMPLICIT else Hint.RESENDABLE
+        val hint = if (content is Typing || content is CallSignals) Hint.IMPLICIT else Hint.RESENDABLE
         val done = crowd?.send(group, acis, bytes, sentAt, how, hint).orEmpty()
         // That someone is typing is not worth writing to each of many.
         if (content is Typing && acis.size >= GroupPost.FEWEST) return@coroutineScope done

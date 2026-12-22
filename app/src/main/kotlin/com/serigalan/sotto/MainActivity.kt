@@ -12,13 +12,17 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.serigalan.kompakt.kit.AppFrame
@@ -27,6 +31,8 @@ import com.serigalan.kompakt.kit.LocalOverlays
 import com.serigalan.kompakt.kit.PageKeys
 import com.serigalan.kompakt.kit.VolumeKeys
 import com.serigalan.sotto.device.app
+import com.serigalan.sotto.ui.CallStrip
+import com.serigalan.sotto.ui.CallUi
 import com.serigalan.sotto.ui.LocalPictures
 import com.serigalan.sotto.ui.LostScreen
 import kotlinx.coroutines.flow.first
@@ -62,14 +68,28 @@ class MainActivity : ComponentActivity() {
         val holder = rememberSaveableStateHolder()
         val page = nav.top
         BackHandler { if (!nav.back()) moveTaskToBack(true) }
-        key(page.id) {
-            // Where a list was stays known while another page covers it, and is forgotten with the page.
-            holder.SaveableStateProvider(page.id) { page.Show() }
-            DisposableEffect(Unit) { onDispose { if (page !in nav.all) holder.removeState(page.id) } }
+        Column {
+            CallAbove()
+            Box(Modifier.weight(1f)) {
+                key(page.id) {
+                    // Where a list was stays known while another page covers it, and is forgotten with the page.
+                    holder.SaveableStateProvider(page.id) { page.Show() }
+                    DisposableEffect(Unit) { onDispose { if (page !in nav.all) holder.removeState(page.id) } }
+                }
+            }
         }
         LaunchedEffect(page.id) { keys.hold() }
         val overlays = LocalOverlays.current
         LaunchedEffect(nav) { nav.said.collect { overlays.tell(it) } }
+    }
+
+    /** The call that goes on while something else is on the display. */
+    @Composable
+    private fun CallAbove() {
+        val parts = parts ?: return
+        val call by remember { parts.callUi { false } }.collectAsStateWithLifecycle(null)
+        val now = call?.takeIf { it.phase == CallUi.Phase.ON } ?: return
+        CallStrip(now.name, now.state) { startActivity(CallActivity.open(this)) }
     }
 
     /** Leaves the display as it is until the first page can be drawn, so that e-ink draws once instead of twice. */

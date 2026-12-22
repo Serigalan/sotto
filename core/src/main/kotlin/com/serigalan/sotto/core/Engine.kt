@@ -20,7 +20,7 @@ class Engine(
     /** Does the work that needs more of Signal than handing over messages. */
     private val elsewhere: suspend (Work) -> Outcome,
 ) {
-    private val times = Times(clock)
+    val times = Times(clock)
     private val sending = Sending(store, post, uploads, clock, times)
     val jobs = Jobs(store, clock, power, online) { work, _ -> work(work) }
     val inbox = Inbox(store, opener, clock, notices, jobs::nudge)

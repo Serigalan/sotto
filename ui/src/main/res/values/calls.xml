@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="ask_call">Call %1$s?</string>
+    <string name="ask_group_call">Start a group call?</string>
+    <string name="ask_group_call_text">The phones of the members ring.</string>
+    <string name="ask_join_call">Join the group call?</string>
+    <string name="calling">Calling…</string>
+    <string name="ringing">Ringing…</string>
+    <string name="call_connecting">Connecting…</string>
+    <string name="call_reconnecting">Reconnecting…</string>
+    <string name="incoming_call">Incoming call…</string>
+    <string name="incoming_group_call">Group call from %1$s…</string>
+    <string name="incoming_call_somebody">Signal call</string>
+    <string name="in_call">%1$s · %2$d in the call</string>
+    <string name="call_waiting">Waiting to be let in</string>
+    <string name="call_waiting_text">You join as soon as someone lets you in.</string>
+    <string name="nobody_in_call">Nobody else is in the call yet.</string>
+    <string name="accept_call">Accept</string>
+    <string name="decline_call">Decline</string>
+    <string name="pull_to_answer">Pull to accept or decline</string>
+    <string name="end_call">End call</string>
+    <string name="mute_call">Mute</string>
+    <string name="is_muted">Muted</string>
+    <string name="loudspeaker">Speaker</string>
+    <string name="call_audio">Audio</string>
+    <string name="route_phone">Phone</string>
+    <string name="route_headset">Headset</string>
+    <string name="back_to_chats">Back to the chats</string>
+    <string name="wants_to_join">%1$s wants to join</string>
+    <string name="first_of">1 of %1$d</string>
+    <string name="admit">Let in</string>
+    <string name="call_over">Call ended</string>
+    <string name="call_was_declined">Declined</string>
+    <string name="call_busy">Busy</string>
+    <string name="call_no_answer">No answer</string>
+    <string name="call_failed">The call failed.</string>
+    <string name="call_not_accepted">%1$s has to accept you first. Send a message.</string>
+    <string name="call_not_let_in">You were not let in.</string>
+    <string name="call_removed">You were removed from the call.</string>
+    <string name="call_full">The call is full.</string>
+    <string name="call_needs_microphone">Sotto needs the microphone for calls.</string>
+    <string name="group_call_missed">Missed group call</string>
+    <string name="ongoing_call">Call</string>
+    <string name="call_already">End the other call first.</string>
+</resources>

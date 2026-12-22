@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="ask_call">%1$s anrufen?</string>
+    <string name="ask_group_call">Gruppenanruf starten?</string>
+    <string name="ask_group_call_text">Bei den Mitgliedern klingelt es.</string>
+    <string name="ask_join_call">Dem Gruppenanruf beitreten?</string>
+    <string name="calling">Ruft an…</string>
+    <string name="ringing">Klingelt…</string>
+    <string name="call_connecting">Verbindet…</string>
+    <string name="call_reconnecting">Verbindung unterbrochen…</string>
+    <string name="incoming_call">Eingehender Anruf…</string>
+    <string name="incoming_group_call">Gruppenanruf von %1$s…</string>
+    <string name="incoming_call_somebody">Signal-Anruf</string>
+    <string name="in_call">%1$s · %2$d im Anruf</string>
+    <string name="call_waiting">Wartet auf Einlass</string>
+    <string name="call_waiting_text">Du trittst bei, sobald dich jemand hereinlässt.</string>
+    <string name="nobody_in_call">Noch ist niemand sonst im Anruf.</string>
+    <string name="accept_call">Annehmen</string>
+    <string name="decline_call">Ablehnen</string>
+    <string name="pull_to_answer">Ziehen zum Annehmen oder Ablehnen</string>
+    <string name="end_call">Anruf beenden</string>
+    <string name="mute_call">Stumm</string>
+    <string name="is_muted">Stumm geschaltet</string>
+    <string name="loudspeaker">Lautsprecher</string>
+    <string name="call_audio">Audio</string>
+    <string name="route_phone">Telefon</string>
+    <string name="route_headset">Kopfhörer</string>
+    <string name="back_to_chats">Zurück zu den Chats</string>
+    <string name="wants_to_join">%1$s möchte beitreten</string>
+    <string name="first_of">1 von %1$d</string>
+    <string name="admit">Zulassen</string>
+    <string name="call_over">Anruf beendet</string>
+    <string name="call_was_declined">Abgelehnt</string>
+    <string name="call_busy">Besetzt</string>
+    <string name="call_no_answer">Keine Antwort</string>
+    <string name="call_failed">Der Anruf ist fehlgeschlagen.</string>
+    <string name="call_not_accepted">%1$s muss dich erst annehmen. Schreibe eine Nachricht.</string>
+    <string name="call_not_let_in">Du wurdest nicht hereingelassen.</string>
+    <string name="call_removed">Du wurdest aus dem Anruf entfernt.</string>
+    <string name="call_full">Der Anruf ist voll.</string>
+    <string name="call_needs_microphone">Für Anrufe braucht Sotto das Mikrofon.</string>
+    <string name="group_call_missed">Verpasster Gruppenanruf</string>
+    <string name="ongoing_call">Anruf</string>
+    <string name="call_already">Beende zuerst den anderen Anruf.</string>
+</resources>

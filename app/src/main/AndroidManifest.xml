@@ -11,7 +11,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Asked for when a voice note is recorded or a place is sent for the first time. -->
+    <!-- Calls: shown while the phone is locked, and heard over a headset. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- Asked for with the first call or voice note, or when a place is sent for the first time. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -44,8 +48,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Shows over the locked display, so it has a task of its own from where nothing else can be reached. -->
+        <activity
+            android:name=".CallActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:taskAffinity="com.serigalan.sotto.call"
+            android:turnScreenOn="true"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
+
         <service
             android:name=".device.ConnectionService"
+            android:exported="false" />
+
+        <service
+            android:name=".device.CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <receiver
+            android:name=".device.CallEnder"
             android:exported="false" />
 
         <!-- For letting another app show a file; it gets a copy for that. -->

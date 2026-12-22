@@ -89,6 +89,19 @@ does what was tapped. `Nav` holds the pages one can go back to. A page is only s
 on e-ink it can be seen when something is drawn twice; for the same reason nothing is animated, no cursor blinks,
 and what changes for a moment only, such as a short gap in the connection, is not shown at all.
 
+## Calls
+
+`Calling` in `core` is one queue: what the user taps, what other phones say and what the engine reports are dealt with one
+after the other, so nothing can happen in the middle of something else. What takes its time goes on beside it and comes
+back into the queue. The engine is behind an interface (`CallEngine`): `RingRtc` in `calls` is Signal's library, and in the
+tests a toy says and hears the same things in the same order, so that whole phones can call each other there with
+everything real but the sound.
+
+Only sound is sent and asked for. A call has a page of its own outside of the chats (`CallActivity`), because it also
+shows while the phone is locked; there it is answered by pulling, not by tapping. `CallAlerts` rings and brings it to the
+display, `CallAudio` decides where the sound comes from, and `CallService` is what Android wants to see for a microphone
+that stays open.
+
 ## Staying connected
 
 The Kompakt has no push service. `ConnectionService` keeps the app alive while it is linked, and `Connection` asks

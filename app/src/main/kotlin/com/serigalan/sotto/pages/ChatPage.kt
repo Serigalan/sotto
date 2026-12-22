@@ -2,6 +2,7 @@
 package com.serigalan.sotto.pages
 
 import android.Manifest
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -9,15 +10,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import com.serigalan.kompakt.kit.Ask
 import com.serigalan.kompakt.kit.rememberAsk
+import com.serigalan.sotto.CallActivity
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
 import com.serigalan.sotto.core.GroupEdit
+import com.serigalan.sotto.core.Partner
 import com.serigalan.sotto.core.RequestAnswered
 import com.serigalan.sotto.core.marked
 import com.serigalan.sotto.model.Details
@@ -43,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -83,8 +88,15 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         writers, parts.choices,
     ) { ui, writers, choices -> ui?.copy(subtitle = writers ?: ui.subtitle, large = choices.large, enterSends = choices.enterSends) }
 
-    private val ui = combine(said, media.playing, media.recording) { ui, playing, recording ->
-        ui?.copy(playing = playing, foot = if (recording != null) Foot.Recording(recording) else ui.foot, canAttach = true)
+    /** Who is in the call of this group, as long as we are not. */
+    private val inCall = parts.live(Table.CHAT) { chatQueries.byId(chat).executeAsOneOrNull()?.grp }.flatMapLatest { group ->
+        combine(parts.calling.running, parts.calling.call) { all, call -> all[group]?.takeIf { call == null || call.over || call.partner != Partner.Group(group!!) } }
+    }.distinctUntilChanged().flatMapLatest { running ->
+        parts.live(Table.PERSON) { words -> running?.people?.distinct()?.joinToString(", ", transform = Names(this, words)::short) }
+    }
+
+    private val ui = combine(said, media.playing, media.recording, inCall) { ui, playing, recording, inCall ->
+        ui?.copy(playing = playing, foot = if (recording != null) Foot.Recording(recording) else ui.foot, canAttach = true, running = inCall)
     }.held()
 
     init {
@@ -208,6 +220,36 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
     // Set while the page is shown: only an activity can ask for something, or show a question.
     private var askForMicrophone: () -> Unit = {}
     private var ask: Ask? = null
+    private var openCall: () -> Unit = {}
+
+    /** What the microphone is wanted for. */
+    private var withMicrophone: () -> Unit = {}
+
+    private fun use(what: () -> Unit) {
+        withMicrophone = what
+        if (media.mayRecord) what() else askForMicrophone()
+    }
+
+    /** A call disturbs others, so a tap is not enough. */
+    private fun askToCall() {
+        val words = parts.words
+        val now = ui.value ?: return
+        val group = now.members.isNotEmpty()
+        when {
+            parts.calling.call.value?.over == false -> nav.say(words.text(R.string.call_already))
+            now.running != null -> ask?.invoke(words.text(R.string.ask_join_call), words.text(R.string.join), now.running) { use(::call) }
+            group -> ask?.invoke(words.text(R.string.ask_group_call), words.text(R.string.call), words.text(R.string.ask_group_call_text)) { use(::call) }
+            else -> ask?.invoke(words.text(R.string.ask_call, now.title), words.text(R.string.call)) { use(::call) }
+        }
+    }
+
+    private fun call() {
+        scope.launch {
+            val row = parts.store.read { chatQueries.byId(chat).executeAsOne() }
+            row.grp?.let(parts.calling::join) ?: row.person?.let(parts.calling::call)
+            openCall()
+        }
+    }
 
     /** What cannot be taken back is asked about. */
     private fun askFirst(answer: Answers) {
@@ -244,7 +286,8 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         override fun write(message: Long, card: Int) = media.write(message, card)
         override fun keep(message: Long, card: Int) = media.keep(message, card)
         override fun place(place: Place) = media.show(place)
-        override fun record() = if (media.mayRecord) media.record() else askForMicrophone()
+        override fun record() = use(media::record)
+        override fun call() = askToCall()
         override fun discard() = media.discard()
 
         override fun send() {
@@ -276,7 +319,9 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
     override fun Show() {
         val now by ui.collectAsStateWithLifecycle()
         val shown: ChatUi = now ?: return
-        val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) media.record() }
+        val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) withMicrophone() }
+        val activity = LocalContext.current as Activity
+        openCall = { activity.startActivity(CallActivity.open(activity)) }
         askForMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         ask = rememberAsk()
         ChatScreen(shown, place, composer, on)
@@ -294,6 +339,14 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
             chatting.read(chat)
         }
         LaunchedEffect(shown.entries) { media.loadShown(shown.entries) }
+        LaunchedEffect(shown.running != null) {
+            // Whoever leaves such a call without a word is only noticed by looking.
+            val group = parts.store.read { chatQueries.byId(chat).executeAsOneOrNull()?.grp }
+            while (group != null && shown.running != null) {
+                delay(60_000)
+                parts.calling.look(group)
+            }
+        }
     }
 
     private companion object {
