@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto.signal
+
+import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.Line
+import com.serigalan.sotto.core.Linking
+import com.serigalan.sotto.core.Opener
+import com.serigalan.sotto.core.Outcome
+import com.serigalan.sotto.core.Post
+import com.serigalan.sotto.core.Power
+import com.serigalan.sotto.core.Uploads
+import com.serigalan.sotto.core.Work
+import com.serigalan.sotto.core.get
+import com.serigalan.sotto.core.set
+import com.serigalan.sotto.store.Store
+import java.util.Locale
+import kotlinx.coroutines.flow.StateFlow
+import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.signal.libsignal.internal.await
+import org.signal.libsignal.metadata.certificate.CertificateValidator
+import org.signal.libsignal.net.AuthenticatedChatConnection
+import org.signal.libsignal.net.ChatConnectionListener
+import org.signal.libsignal.net.Network
+import org.signal.libsignal.net.UnauthenticatedChatConnection
+
+/** Signal, as the rest of the app sees it: this module put together, for its real servers. */
+class Signal(private val store: Store, clock: Clock, power: Power, version: String) {
+    private val network by lazy { Network(Network.Environment.PRODUCTION, Servers.userAgent(version), emptyMap(), Network.BuildVariant.PRODUCTION) }
+    private val dialer = object : Dialer {
+        override suspend fun asOurselves(listener: ChatConnectionListener): AuthenticatedChatConnection {
+            val (user, password) = store.read { "${this[Account.ACI]}.${this[Account.DEVICE]}" to this[Account.PASSWORD].orEmpty() }
+            return network.connectAuthChat(user, password, false, Locale.getDefault(), listener).await().also { it.start() }
+        }
+
+        override suspend fun asNobody(listener: ChatConnectionListener): UnauthenticatedChatConnection =
+            network.connectUnauthChat(Locale.getDefault(), listener).await().also { it.start() }
+
+        override fun networkChanged() = network.onNetworkChange()
+    }
+
+    /** Set once the core is there; before that nothing is received. */
+    private var keep: suspend (ByteArray, Long) -> Unit = { _, _ -> error("nobody keeps messages yet") }
+    private var caughtUp: () -> Unit = {}
+    private val connection = Connection(dialer, power, { envelope, at -> keep(envelope, at) }, { caughtUp() })
+    private val service = LibsignalService(connection, store)
+    private val http = Http(Servers.userAgent(version))
+    private val keeper = KeyKeeper(service, store, clock)
+    private val profiles = Profiles(service, store, clock)
+    private val storage = AccountStorage(service, http, store, clock)
+    private val groups = GroupServer(service, http, store, clock)
+
+    val line: StateFlow<Line> get() = connection.line
+    val opener: Opener = EnvelopeOpener(clock, CertificateValidator(Servers.senderRoots))
+    val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock)
+    val uploads = Uploads { null }
+    val linking: Linking = Provisioning(
+        connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },
+        ask = ::register, store = store, clock = clock,
+    )
+
+    /** Keeps the connection open until the device is no longer linked. */
+    suspend fun run(keep: suspend (ByteArray, Long) -> Unit, caughtUp: () -> Unit) {
+        this.keep = keep
+        this.caughtUp = caughtUp
+        connection.run()
+        if (line.value == Line.SIGNED_OUT) store.write { this[Account.SIGNED_OUT] = true }
+    }
+
+    fun networkChanged() = connection.networkChanged()
+
+    /** Registers a device over the connection without a name, and if the server will not have it that way, over HTTPS. */
+    private suspend fun register(path: String, json: String, authorization: String): Reply<Raw> {
+        val reply = service.ask("PUT", path, json, asOurselves = false, headers = mapOf("authorization" to authorization))
+        if (reply !is Reply.No || reply.status in setOf(403, 409, 411, 422)) return reply
+        val request = Request.Builder().url("https://chat.signal.org$path").header("Authorization", authorization).put(json.toRequestBody("application/json".toMediaType())).build()
+        return try {
+            http.call(request).reply { Raw(it.code, it.body.bytes(), emptyMap()) }
+        } catch (_: java.io.IOException) {
+            Reply.Later()
+        }
+    }
+
+    /** Does the work of the core that needs more than handing over messages. */
+    suspend fun work(work: Work): Outcome = when (work) {
+        Work.KeepKeys -> outcome(keeper.check())
+        is Work.ReadProfile -> outcome(profiles.read(work.person))
+        Work.ReadStorage -> outcome(storage.read()).also { profiles.refresh() }
+        is Work.ReadGroup -> outcome(groups.read(work.group, work.by))
+        else -> Outcome.Done
+    }
+
+    private fun outcome(reply: Reply<Unit>): Outcome = if (reply is Reply.Later) Outcome.Again(reply.millis) else Outcome.Done
+}

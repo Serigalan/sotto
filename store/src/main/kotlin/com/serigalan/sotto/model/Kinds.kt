@@ -2,7 +2,11 @@
 package com.serigalan.sotto.model
 
 /** What someone is in a group, or on the way to being. */
-enum class Role { MEMBER, ADMIN, INVITED, ASKING, BANNED }
+enum class Role {
+    MEMBER, ADMIN, INVITED, ASKING, BANNED;
+
+    val isIn: Boolean get() = this == MEMBER || this == ADMIN
+}
 
 /** Where this account stands in a group. [UNKNOWN] until the group was read from the server. */
 enum class Standing {

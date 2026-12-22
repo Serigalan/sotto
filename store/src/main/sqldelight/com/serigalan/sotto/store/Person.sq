@@ -53,6 +53,10 @@ UPDATE person SET contact_name = :name, nickname = :nickname, known = MAX(known,
 setProfile:
 UPDATE person SET profile_name = :name, about = :about, profile_at = :at, gone = 0 WHERE id = :id;
 
+-- Asked for, but there was nothing to be had.
+setRead:
+UPDATE person SET profile_at = :at WHERE id = :id;
+
 setProfileKey:
 UPDATE person SET profile_key = :key, profile_at = 0 WHERE id = :id AND profile_key IS NOT :key;
 

@@ -72,7 +72,7 @@ sealed interface Work {
 
     @Serializable
     @SerialName("group")
-    data class ReadGroup(val group: String) : Work {
+    data class ReadGroup(val group: String, /** Whoever's message told of the change. */ val by: Long? = null) : Work {
         override val kind get() = JobKind.READ_GROUP
         override val lane get() = "group:$group"
     }

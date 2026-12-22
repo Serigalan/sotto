@@ -39,6 +39,9 @@ object Account {
     val POOL = Key.text("account.pool")
     val MEDIA_KEY = Key.bytes("account.media.key")
 
+    /** For accounts without a phone number: goes into what proves membership of groups. */
+    val SALT = Key.bytes("account.salt")
+
     /** Set while the messages of the main device are still to be fetched. */
     val HISTORY_KEY = Key.bytes("account.history.key")
 

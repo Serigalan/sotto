@@ -41,6 +41,7 @@ internal class FakeSignal(private val clock: Clock) {
 
     class Account(var identity: IdentityKeyPair, val profileKey: ByteArray) {
         val devices = LinkedHashMap<Int, Device>()
+        var name = ""
     }
 
     val accounts = HashMap<String, Account>()
@@ -148,6 +149,11 @@ internal class FakeSignal(private val clock: Clock) {
                 it.lastResort = lastResort
             }
             return Reply.Ok(Unit)
+        }
+
+        override suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told> {
+            val account = account(of) ?: return Reply.No(404)
+            return if (key.serialize().contentEquals(account.profileKey)) Reply.Ok(Told(account.name, "", "", account.identity.publicKey)) else Reply.No(404)
         }
 
         override suspend fun ownDevices(): Reply<List<Int>> = Reply.Ok(own.devices.keys.filter { it != number })

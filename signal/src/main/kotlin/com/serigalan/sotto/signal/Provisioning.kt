@@ -198,6 +198,7 @@ internal class Provisioning(
         this[Account.PROFILE_KEY] = message.profileKey?.kept()
         this[Account.POOL] = message.accountEntropyPool
         this[Account.MEDIA_KEY] = message.mediaRootBackupKey?.kept()
+        this[Account.SALT] = message.authCredentialSalt?.kept()
         this[Account.HISTORY_KEY] = message.ephemeralBackupKey?.takeIf { it.size == 32 }?.kept()
         this[Account.SIGNED_OUT] = null
         this[Account.SELF] = person(new.aci, new.pni, new.number)

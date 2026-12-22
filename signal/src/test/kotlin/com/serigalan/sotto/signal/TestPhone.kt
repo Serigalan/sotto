@@ -43,7 +43,7 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     val clock = Clock { START + test.currentTime }
     val told = ArrayList<String>()
     private val registration = Random.nextInt(1, 16000)
-    private val service = server.seenBy(aci, number)
+    val service = server.seenBy(aci, number)
     val keeper = KeyKeeper(service, store, clock)
     private val notices = object : Notices {
         override fun arrived(message: Long) { told += "arrived" }

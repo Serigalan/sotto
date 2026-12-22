@@ -15,10 +15,13 @@ import org.signal.libsignal.net.AuthCredentialsService
 import org.signal.libsignal.net.AuthDevicesService
 import org.signal.libsignal.net.AuthKeysService
 import org.signal.libsignal.net.AuthMessagesService
+import org.signal.libsignal.net.AuthProfilesService
 import org.signal.libsignal.net.AuthenticatedChatConnection
+import org.signal.libsignal.net.AvatarCdnUrlValidationConfig
 import org.signal.libsignal.net.BadRequestError
 import org.signal.libsignal.net.ChatConnection
 import org.signal.libsignal.net.DeviceSpecifier
+import org.signal.libsignal.net.FetchedProfile
 import org.signal.libsignal.net.MismatchedDeviceException
 import org.signal.libsignal.net.MultiRecipientSendAuthorization
 import org.signal.libsignal.net.PublicEcPreKey
@@ -32,6 +35,8 @@ import org.signal.libsignal.net.ServiceIdNotFoundException
 import org.signal.libsignal.net.SingleOutboundMessage
 import org.signal.libsignal.net.UnauthKeysService
 import org.signal.libsignal.net.UnauthMessagesService
+import org.signal.libsignal.net.UnauthProfileAuthorization
+import org.signal.libsignal.net.UnauthProfilesService
 import org.signal.libsignal.net.UserBasedAuthorization
 import org.signal.libsignal.protocol.ServiceId
 import org.signal.libsignal.protocol.message.CiphertextMessage
@@ -39,6 +44,7 @@ import org.signal.libsignal.protocol.state.KyberPreKeyRecord
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
+import org.signal.libsignal.zkgroup.profiles.ProfileKey
 
 /** Signal's server through libsignal. Where that has a method for something, it is used. */
 internal class LibsignalService(private val connection: Connection, private val store: Store) : Service {
@@ -152,6 +158,30 @@ internal class LibsignalService(private val connection: Connection, private val 
     override suspend fun ownDevices(): Reply<List<Int>> {
         val own = store.read { this[Account.DEVICE]!!.toInt() }
         return ours { AuthDevicesService(it).getDevices() }.reply { devices -> devices.map { it.id }.filter { it != own } }
+    }
+
+    override suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told> {
+        fun told(fetched: FetchedProfile?): Told? = fetched?.let { Told(it.profile.givenName, it.profile.familyName, it.profile.about, it.identityKey) }
+        val pictures = AvatarCdnUrlValidationConfig.fromUrlPrefixes(listOf("https://cdn.signal.org/", "https://cdn2.signal.org/", "https://cdn3.signal.org/"))
+        val auth = when (access) {
+            is Access.Key -> UnauthProfileAuthorization.AccessKey(access.bytes)
+            is Access.Group -> UnauthProfileAuthorization.GroupSend(access.token)
+            null -> null
+        }
+        if (auth != null) {
+            val reply = nobody({ UnauthProfilesService(it).getProfile(of, key, auth, null, pictures).await().profile(::told) }, { Reply.Later() })
+            if (reply !is Reply.No || reply.status != 401) return reply
+        }
+        val chat = connection.ours ?: return Reply.Later()
+        return AuthProfilesService(chat).getProfile(of, key, null, pictures).await().profile(::told)
+    }
+
+    /** A profile nobody can read is as good as none. */
+    private fun RequestResult<FetchedProfile?, *>.profile(change: (FetchedProfile?) -> Told?): Reply<Told> = when (this) {
+        is RequestResult.Success -> change(result)?.let { Reply.Ok(it) } ?: Reply.No(404)
+        is RequestResult.RetryableNetworkError -> Reply.Later(retryAfter?.toMillis())
+        is RequestResult.ApplicationError -> Reply.No(0, cause.javaClass.simpleName)
+        is RequestResult.NonSuccess -> Reply.No(if (error is RequestUnauthorizedException) 401 else 404)
     }
 
     override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> {

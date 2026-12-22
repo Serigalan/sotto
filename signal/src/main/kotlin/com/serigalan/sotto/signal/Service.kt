@@ -11,6 +11,7 @@ import org.signal.libsignal.protocol.state.PreKeyBundle
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
+import org.signal.libsignal.zkgroup.profiles.ProfileKey
 
 /** How a request to Signal went. */
 internal sealed interface Reply<out T> {
@@ -61,6 +62,11 @@ internal class Bundles(val identity: IdentityKey, val devices: List<PreKeyBundle
 
 internal class KeyCounts(val plain: Int, val quantum: Int)
 
+/** A profile, already decrypted. */
+internal class Told(val given: String, val family: String, val about: String, val identity: IdentityKey) {
+    val name: String get() = listOf(given, family).filter { it.isNotBlank() }.joinToString(" ")
+}
+
 /** What the server answered to a request it has no better name for. */
 internal class Raw(val status: Int, val body: ByteArray, val headers: Map<String, String>) {
     val text: String get() = body.decodeToString()
@@ -82,6 +88,9 @@ internal interface Service {
 
     /** The numbers of the account's other devices. */
     suspend fun ownDevices(): Reply<List<Int>>
+
+    /** What someone tells about themselves, readable with their profile key. */
+    suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told>
 
     /** Any request to the chat server, as the account or, not [asOurselves], as nobody in particular. */
     suspend fun ask(method: String, path: String, json: String? = null, asOurselves: Boolean = true, headers: Map<String, String> = emptyMap(), timeout: Int = 30_000): Reply<Raw>

@@ -68,7 +68,9 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         val chat = db.chatOf(group)
         val row = db.grpQueries.byId(group.id).executeAsOne()
         if (row.blocked) return null
-        if (row.revision < group.revision || row.standing == Standing.UNKNOWN) todo(Work.ReadGroup(group.id))
+        if (row.revision < group.revision || row.standing == Standing.UNKNOWN) {
+            todo(Work.ReadGroup(group.id, author.takeIf { row.revision >= 0 && group.revision == row.revision + 1 }))
+        }
         else if (copy == null && db.grpQueries.roleOf(group.id, author).executeAsOneOrNull() !in setOf(Role.MEMBER, Role.ADMIN)) return null
         return Said(chat, author, sentAt, group.id, copy)
     }
