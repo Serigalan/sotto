@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto.signal
+
+import com.serigalan.sotto.core.Line
+import com.serigalan.sotto.core.Power
+import java.io.IOException
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import org.signal.libsignal.internal.await
+import org.signal.libsignal.net.AppExpiredException
+import org.signal.libsignal.net.AuthenticatedChatConnection
+import org.signal.libsignal.net.ChatConnection
+import org.signal.libsignal.net.ChatConnectionListener
+import org.signal.libsignal.net.ChatServiceException
+import org.signal.libsignal.net.DeviceDeregisteredException
+import org.signal.libsignal.net.RetryLaterException
+import org.signal.libsignal.net.UnauthenticatedChatConnection
+
+/** Opens connections to Signal's chat server, and starts them: messages may come in right away. */
+internal interface Dialer {
+    suspend fun asOurselves(listener: ChatConnectionListener): AuthenticatedChatConnection
+    suspend fun asNobody(listener: ChatConnectionListener): UnauthenticatedChatConnection
+
+    /** The phone moved to another network: what is known about the old one no longer holds. */
+    fun networkChanged()
+}
+
+/**
+ * The connection to Signal. While [run] runs it is open, or opened again as soon as that makes sense. Messages come
+ * in through it; [keep] has to have stored one before the server hears that it arrived.
+ */
+internal class Connection(private val dialer: Dialer, private val power: Power, private val keep: suspend (ByteArray, Long) -> Unit, private val onCaughtUp: () -> Unit) {
+    private val lineState = MutableStateFlow(Line.OFF)
+    val line: StateFlow<Line> = lineState
+
+    @Volatile var ours: AuthenticatedChatConnection? = null
+        private set
+
+    private var anonymous: UnauthenticatedChatConnection? = null
+    private val anonymousLock = Mutex()
+    private val moved = Channel<Unit>(Channel.CONFLATED)
+
+    fun networkChanged() {
+        dialer.networkChanged()
+        moved.trySend(Unit)
+    }
+
+    /** Returns when the server no longer accepts this device or this version. */
+    suspend fun run() {
+        var failures = 0
+        while (true) {
+            lineState.value = Line.CONNECTING
+            val pause: Long = try {
+                val steady = stay()
+                failures = if (steady) 0 else failures + 1
+                if (steady) 0 else pause(failures)
+            } catch (e: CancellationException) {
+                lineState.value = Line.OFF
+                throw e
+            } catch (_: DeviceDeregisteredException) {
+                lineState.value = Line.SIGNED_OUT
+                return
+            } catch (_: AppExpiredException) {
+                lineState.value = Line.OUTDATED
+                return
+            } catch (e: RetryLaterException) {
+                e.duration.toMillis()
+            } catch (_: Exception) {
+                pause(++failures)
+            }
+            if (pause > 0) {
+                lineState.value = Line.WAITING
+                rest(pause)
+            }
+        }
+    }
+
+    /** Waits, unless the phone finds another network in the meantime. */
+    private suspend fun rest(millis: Long) = coroutineScope {
+        val sleep = launch { power.sleep(millis) }
+        select {
+            sleep.onJoin { }
+            moved.onReceive { }
+        }
+        sleep.cancel()
+    }
+
+    /** One connection from beginning to end; true when it had lasted for a while. */
+    private suspend fun stay(): Boolean = coroutineScope {
+        class Arrival(val envelope: ByteArray, val at: Long, val ack: ChatConnectionListener.ServerMessageAck?)
+
+        val arrivals = Channel<Arrival>(Channel.UNLIMITED)
+        val lost = CompletableDeferred<ChatServiceException?>()
+        val listener = object : ChatConnectionListener {
+            override fun onIncomingMessage(chat: ChatConnection, envelope: ByteArray, serverDeliveryTimestamp: Long, sendAck: ChatConnectionListener.ServerMessageAck) {
+                power.moment()
+                arrivals.trySend(Arrival(envelope, serverDeliveryTimestamp, sendAck))
+            }
+
+            override fun onQueueEmpty(chat: ChatConnection) {
+                arrivals.trySend(Arrival(ByteArray(0), 0, null))
+            }
+
+            override fun onConnectionInterrupted(chat: ChatConnection, disconnectReason: ChatServiceException?) {
+                power.moment()
+                lost.complete(disconnectReason)
+            }
+        }
+        val chat = power.awake { withTimeout(CONNECT) { dialer.asOurselves(listener) } }
+        ours = chat
+        lineState.value = Line.ONLINE
+        val opened = System.nanoTime()
+        val reader = launch {
+            for (arrival in arrivals) {
+                if (arrival.ack == null) onCaughtUp()
+                else power.awake {
+                    keep(arrival.envelope, arrival.at)
+                    try {
+                        arrival.ack.send()
+                    } catch (_: IOException) {
+                        // Not told: the server sends it again, and it is recognised then.
+                    }
+                }
+            }
+        }
+        val guard = launch { watch(chat, lost) }
+        val reason = try {
+            lost.await()
+        } finally {
+            ours = null
+            guard.cancel()
+            // What already arrived is still kept.
+            arrivals.close()
+        }
+        reader.join()
+        if (reason is DeviceDeregisteredException || reason is AppExpiredException) throw reason
+        System.nanoTime() - opened > STEADY
+    }
+
+    /** Asks for a sign of life, more seldom while the phone sleeps, and gives up on a connection that is silent. */
+    private suspend fun watch(chat: AuthenticatedChatConnection, lost: CompletableDeferred<ChatServiceException?>) {
+        while (true) {
+            rest(if (power.inUse) CHECK_IN_USE else CHECK_ASLEEP)
+            val alive = power.awake {
+                try {
+                    withTimeout(ANSWER) { chat.send(ChatConnection.Request("GET", "/v1/keepalive", emptyMap(), ByteArray(0), ANSWER.toInt())).await() }
+                    true
+                } catch (_: TimeoutCancellationException) {
+                    false
+                } catch (_: IOException) {
+                    false
+                }
+            }
+            if (!alive) {
+                lost.complete(null)
+                try {
+                    chat.disconnect().await()
+                } catch (_: Exception) {
+                    // It is gone either way.
+                }
+                return
+            }
+        }
+    }
+
+    /** A connection that does not say who we are, opened when it is first needed. */
+    suspend fun nobody(): UnauthenticatedChatConnection = anonymousLock.withLock {
+        anonymous ?: run {
+            val listener = object : ChatConnectionListener {
+                override fun onIncomingMessage(chat: ChatConnection, envelope: ByteArray, at: Long, ack: ChatConnectionListener.ServerMessageAck) = Unit
+                override fun onConnectionInterrupted(chat: ChatConnection, disconnectReason: ChatServiceException?) {
+                    if (anonymous === chat) anonymous = null
+                }
+            }
+            withTimeout(CONNECT) { dialer.asNobody(listener) }.also { anonymous = it }
+        }
+    }
+
+    private companion object {
+        const val CONNECT = 60_000L
+        const val ANSWER = 20_000L
+        const val CHECK_IN_USE = 30_000L
+        const val CHECK_ASLEEP = 240_000L
+        const val STEADY = 60_000_000_000L
+
+        /** 2 s, 4 s, 8 s and so on, at most ten minutes. */
+        fun pause(failures: Int): Long = (1_000L shl failures.coerceAtMost(10)).coerceAtMost(600_000L)
+    }
+}

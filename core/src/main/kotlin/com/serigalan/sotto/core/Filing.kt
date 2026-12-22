@@ -85,6 +85,7 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
                 if (content.gone) messages.unreact(target.id, said.author) else messages.react(target.id, said.author, content.emoji, said.sentAt)
             }
             is Deleted -> delete(said, content)
+            is MembersErased -> erase(said, content)
             is Voted -> vote(said, content)
             is PollClosed -> closePoll(said, content)
             is TimerSet -> followTimer(said, content.seconds, content.version, always = true)
@@ -160,6 +161,13 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         if (author != said.author && (said.group == null || db.grpQueries.roleOf(said.group, said.author).executeAsOneOrNull() != Role.ADMIN)) return
         val target = messages.named(author, content.target).executeAsOneOrNull()?.takeIf { it.chat == said.chat } ?: return
         messages.drop(target.id)
+        after.tell { it.filesGone() }
+        after.tell { it.readElsewhere(said.chat) }
+    }
+
+    private fun erase(said: Said, content: MembersErased) {
+        if (db.grpQueries.roleOf(content.group.id, said.author).executeAsOneOrNull() != Role.ADMIN) return
+        for (aci in content.people) messages.clearBy(said.chat, db.person(aci))
         after.tell { it.filesGone() }
         after.tell { it.readElsewhere(said.chat) }
     }

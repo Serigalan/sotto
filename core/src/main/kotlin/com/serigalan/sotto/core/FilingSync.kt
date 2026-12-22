@@ -36,6 +36,11 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
                 content.typing?.let { db[Choice.TYPING] = it }
             }
             is DeletedForMe -> content.chats.forEach(::deleted)
+            is ContactGone -> content.aci?.let { aci ->
+                val person = db.person(aci)
+                db.personQueries.setContact(null, null, false, person)
+                db.personQueries.setKnown(false, person)
+            }
             is VerifiedCopy -> db.personQueries.setVerified(content.verified, db.person(content.aci))
             is ContactsCopy, is Ask, is CallCopy, is CallLinkCopy -> Unit
         }

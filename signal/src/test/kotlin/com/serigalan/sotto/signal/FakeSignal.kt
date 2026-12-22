@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto.signal
+
+import com.serigalan.sotto.core.Bytes
+import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.How
+import java.util.Optional
+import java.util.UUID
+import okio.ByteString.Companion.toByteString
+import org.signal.libsignal.metadata.certificate.CertificateValidator
+import org.signal.libsignal.metadata.certificate.SenderCertificate
+import org.signal.libsignal.metadata.certificate.ServerCertificate
+import org.signal.libsignal.protocol.IdentityKeyPair
+import org.signal.libsignal.protocol.ServiceId
+import org.signal.libsignal.protocol.ecc.ECKeyPair
+import org.signal.libsignal.protocol.message.CiphertextMessage
+import org.signal.libsignal.protocol.state.KyberPreKeyRecord
+import org.signal.libsignal.protocol.state.PreKeyBundle
+import org.signal.libsignal.protocol.state.PreKeyRecord
+import org.signal.libsignal.protocol.state.SignedPreKeyRecord
+import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
+import org.signal.libsignal.zkgroup.profiles.ProfileKey
+import org.whispersystems.signalservice.internal.push.Envelope
+
+/**
+ * A chat server for tests. It knows accounts, their devices and the keys these left, is as strict as the real one
+ * about the devices a message is for, and passes on envelopes it cannot open.
+ */
+internal class FakeSignal(private val clock: Clock) {
+    private val root = ECKeyPair.generate()
+    private val signer = ECKeyPair.generate()
+    private val server = ServerCertificate(root.privateKey, 1, signer.publicKey)
+    val validator = CertificateValidator(root.publicKey)
+
+    class Device(val number: Int, val registration: Int, val deliver: suspend (ByteArray, Long) -> Unit) {
+        val plain = ArrayDeque<PreKeyRecord>()
+        val quantum = ArrayDeque<KyberPreKeyRecord>()
+        var signed: SignedPreKeyRecord? = null
+        var lastResort: KyberPreKeyRecord? = null
+    }
+
+    class Account(var identity: IdentityKeyPair, val profileKey: ByteArray) {
+        val devices = LinkedHashMap<Int, Device>()
+    }
+
+    val accounts = HashMap<String, Account>()
+
+    /** How many messages were handed over sealed and openly. */
+    var sealed = 0
+    var open = 0
+
+    /** Everything is refused with this until it is taken away. */
+    var trouble: Handed? = null
+
+    private fun account(id: ServiceId) = accounts[id.toServiceIdString()]
+
+    private fun <T> mismatch(to: ServiceId, account: Account, messages: List<ForDevice<T>>, without: Int? = null): Handed.Devices? {
+        val real = account.devices.filterKeys { it != without }
+        val named = messages.associateBy { it.device }
+        val missing = real.keys - named.keys
+        val extra = named.keys - real.keys
+        val stale = named.values.filter { it.device in real && real.getValue(it.device).registration != it.registration }.map { it.device }
+        if (missing.isEmpty() && extra.isEmpty() && stale.isEmpty()) return null
+        return Handed.Devices(listOf(Handed.Devices.Change(to, missing.toList(), extra.toList(), stale)))
+    }
+
+    private suspend fun deliver(to: ServiceId, device: Device, type: Envelope.Type, bytes: ByteArray, sentAt: Long, from: Pair<String, Int>?) {
+        val envelope = Envelope(
+            type = type, destinationServiceId = to.toServiceIdString(), clientTimestamp = sentAt, serverTimestamp = clock.now(),
+            content = bytes.toByteString(), sourceServiceId = from?.first, sourceDeviceId = from?.second,
+        )
+        device.deliver(envelope.encode(), clock.now())
+    }
+
+    private fun type(message: CiphertextMessage) = when (message.type) {
+        CiphertextMessage.PREKEY_TYPE -> Envelope.Type.PREKEY_MESSAGE
+        CiphertextMessage.PLAINTEXT_CONTENT_TYPE -> Envelope.Type.PLAINTEXT_CONTENT
+        else -> Envelope.Type.DOUBLE_RATCHET
+    }
+
+    /** The server as one device sees it. */
+    fun seenBy(aci: String, number: Int) = object : Service {
+        private val own get() = accounts.getValue(aci)
+
+        override suspend fun bundles(of: ServiceId, device: Int?, access: Access?): Reply<Bundles> {
+            val account = account(of) ?: return Reply.No(404)
+            val devices = account.devices.values.filter { device == null || it.number == device }.ifEmpty { return Reply.No(404) }
+            return Reply.Ok(Bundles(account.identity.publicKey, devices.map { bundle(account, it) }))
+        }
+
+        private fun bundle(account: Account, device: Device): PreKeyBundle {
+            val once = device.plain.removeFirstOrNull()
+            val kyber = device.quantum.removeFirstOrNull() ?: device.lastResort!!
+            val signed = device.signed!!
+            return PreKeyBundle(
+                device.registration, device.number, once?.id ?: PreKeyBundle.NULL_PRE_KEY_ID, once?.keyPair?.publicKey,
+                signed.id, signed.keyPair.publicKey, signed.signature, account.identity.publicKey, kyber.id, kyber.keyPair.publicKey, kyber.signature,
+            )
+        }
+
+        override suspend fun sealed(to: ServiceId, sentAt: Long, messages: List<ForDevice<ByteArray>>, access: Access, how: How): Handed {
+            trouble?.let { return it }
+            val account = account(to) ?: return Handed.Gone
+            if (access is Access.Key && !access.bytes.contentEquals(ProfileKey(account.profileKey).deriveAccessKey())) return Handed.NoAccess
+            mismatch(to, account, messages)?.let { return it }
+            sealed++
+            for (message in messages) deliver(to, account.devices.getValue(message.device), Envelope.Type.UNIDENTIFIED_SENDER, message.message, sentAt, null)
+            return Handed.Ok
+        }
+
+        override suspend fun openly(to: ServiceId, sentAt: Long, messages: List<ForDevice<CiphertextMessage>>, how: How): Handed {
+            trouble?.let { return it }
+            val account = account(to) ?: return Handed.Gone
+            mismatch(to, account, messages)?.let { return it }
+            open++
+            for (m in messages) deliver(to, account.devices.getValue(m.device), type(m.message), m.message.serialize(), sentAt, aci to number)
+            return Handed.Ok
+        }
+
+        override suspend fun toOwnDevices(sentAt: Long, messages: List<ForDevice<CiphertextMessage>>): Handed {
+            trouble?.let { return it }
+            val id = ServiceId.parseFromString(aci)
+            mismatch(id, own, messages, without = number)?.let { return it }
+            for (m in messages) deliver(id, own.devices.getValue(m.device), type(m.message), m.message.serialize(), sentAt, aci to number)
+            return Handed.Ok
+        }
+
+        override suspend fun toMany(message: ByteArray, sentAt: Long, token: GroupSendFullToken, how: How) = Handed.No("not in this server") to emptyList<ServiceId>()
+
+        override suspend fun certificate(): Reply<SenderCertificate> =
+            Reply.Ok(server.issue(signer.privateKey, aci, Optional.empty(), number, own.identity.publicKey.publicKey, clock.now() + 7 * 24 * 3_600_000L))
+
+        override suspend fun keyCounts(kind: ServiceId.Kind): Reply<KeyCounts> =
+            own.devices.getValue(number).let { Reply.Ok(if (kind == ServiceId.Kind.ACI) KeyCounts(it.plain.size, it.quantum.size) else KeyCounts(100, 100)) }
+
+        override suspend fun leaveKeys(kind: ServiceId.Kind, plain: List<PreKeyRecord>, quantum: List<KyberPreKeyRecord>): Reply<Unit> {
+            val device = own.devices.getValue(number)
+            if (kind == ServiceId.Kind.ACI) {
+                if (plain.isNotEmpty()) device.plain.apply { clear(); addAll(plain) }
+                if (quantum.isNotEmpty()) device.quantum.apply { clear(); addAll(quantum) }
+            }
+            return Reply.Ok(Unit)
+        }
+
+        override suspend fun leaveLastingKeys(kind: ServiceId.Kind, signed: SignedPreKeyRecord, lastResort: KyberPreKeyRecord): Reply<Unit> {
+            if (kind == ServiceId.Kind.ACI) own.devices.getValue(number).let {
+                it.signed = signed
+                it.lastResort = lastResort
+            }
+            return Reply.Ok(Unit)
+        }
+
+        override suspend fun ownDevices(): Reply<List<Int>> = Reply.Ok(own.devices.keys.filter { it != number })
+        override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> = Reply.No(404)
+    }
+
+    companion object {
+        fun aci(): String = UUID.randomUUID().toString()
+        fun key(): Bytes = Bytes(kotlin.random.Random.nextBytes(32))
+    }
+}

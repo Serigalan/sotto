@@ -149,6 +149,10 @@ DELETE FROM message WHERE id = :id;
 clear:
 DELETE FROM message WHERE chat = :chat;
 
+-- Everything someone wrote in a chat.
+clearBy:
+DELETE FROM message WHERE chat = :chat AND author = :author;
+
 expired:
 SELECT id, chat FROM message WHERE expires_at IS NOT NULL AND expires_at <= :now;
 

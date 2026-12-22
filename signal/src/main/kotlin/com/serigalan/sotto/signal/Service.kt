@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto.signal
+
+import com.serigalan.sotto.core.How
+import org.signal.libsignal.metadata.certificate.SenderCertificate
+import org.signal.libsignal.protocol.IdentityKey
+import org.signal.libsignal.protocol.ServiceId
+import org.signal.libsignal.protocol.message.CiphertextMessage
+import org.signal.libsignal.protocol.state.KyberPreKeyRecord
+import org.signal.libsignal.protocol.state.PreKeyBundle
+import org.signal.libsignal.protocol.state.PreKeyRecord
+import org.signal.libsignal.protocol.state.SignedPreKeyRecord
+import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
+
+/** How a request to Signal went. */
+internal sealed interface Reply<out T> {
+    data class Ok<T>(val value: T) : Reply<T>
+
+    /** No connection, or Signal asks to wait [millis]. */
+    data class Later(val millis: Long? = null) : Reply<kotlin.Nothing>
+
+    /** Refused for good; [status] is the server's number for it, 0 if there is none. */
+    data class No(val status: Int, val why: String = "") : Reply<kotlin.Nothing>
+}
+
+internal inline fun <T, R> Reply<T>.map(change: (T) -> R): Reply<R> = when (this) {
+    is Reply.Ok -> Reply.Ok(change(value))
+    is Reply.Later -> this
+    is Reply.No -> this
+}
+
+internal fun <T> Reply<T>.orNull(): T? = (this as? Reply.Ok)?.value
+
+/** How handing over a message went. Only [Ok] means that anybody got it. */
+internal sealed interface Handed {
+    data object Ok : Handed
+
+    /** The devices of these people are not the ones it was encrypted for. */
+    data class Devices(val changes: List<Change>) : Handed {
+        class Change(val id: ServiceId, val missing: List<Int>, val extra: List<Int>, val stale: List<Int>)
+    }
+
+    /** We may not write to them without saying who we are. */
+    data object NoAccess : Handed
+    data object Gone : Handed
+    data class Later(val millis: Long? = null) : Handed
+    data class No(val why: String) : Handed
+}
+
+/** What allows to reach someone without telling Signal who we are. */
+internal sealed interface Access {
+    /** From their profile key. */
+    class Key(val bytes: ByteArray) : Access
+
+    /** Being in a group with them. */
+    class Group(val token: GroupSendFullToken) : Access
+}
+
+/** The keys someone's devices left on the server. */
+internal class Bundles(val identity: IdentityKey, val devices: List<PreKeyBundle>)
+
+internal class KeyCounts(val plain: Int, val quantum: Int)
+
+/** What the server answered to a request it has no better name for. */
+internal class Raw(val status: Int, val body: ByteArray, val headers: Map<String, String>) {
+    val text: String get() = body.decodeToString()
+}
+
+/** What Sotto asks of Signal's chat server. Behind it is libsignal, or a server made up for a test. */
+internal interface Service {
+    suspend fun bundles(of: ServiceId, device: Int?, access: Access?): Reply<Bundles>
+    suspend fun sealed(to: ServiceId, sentAt: Long, messages: List<ForDevice<ByteArray>>, access: Access, how: How): Handed
+    suspend fun openly(to: ServiceId, sentAt: Long, messages: List<ForDevice<CiphertextMessage>>, how: How): Handed
+    suspend fun toOwnDevices(sentAt: Long, messages: List<ForDevice<CiphertextMessage>>): Handed
+
+    /** To many at once; answers who is no longer on Signal. */
+    suspend fun toMany(message: ByteArray, sentAt: Long, token: GroupSendFullToken, how: How): Pair<Handed, List<ServiceId>>
+    suspend fun certificate(): Reply<SenderCertificate>
+    suspend fun keyCounts(kind: ServiceId.Kind): Reply<KeyCounts>
+    suspend fun leaveKeys(kind: ServiceId.Kind, plain: List<PreKeyRecord>, quantum: List<KyberPreKeyRecord>): Reply<Unit>
+    suspend fun leaveLastingKeys(kind: ServiceId.Kind, signed: SignedPreKeyRecord, lastResort: KyberPreKeyRecord): Reply<Unit>
+
+    /** The numbers of the account's other devices. */
+    suspend fun ownDevices(): Reply<List<Int>>
+
+    /** Any request to the chat server, as the account or, not [asOurselves], as nobody in particular. */
+    suspend fun ask(method: String, path: String, json: String? = null, asOurselves: Boolean = true, headers: Map<String, String> = emptyMap(), timeout: Int = 30_000): Reply<Raw>
+}

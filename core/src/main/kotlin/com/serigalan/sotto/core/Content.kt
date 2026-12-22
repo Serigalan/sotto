@@ -73,6 +73,9 @@ data class Reacted(override val group: GroupRef?, val author: String, val target
 /** Deleted for everyone, by its author or, with [author], by an admin of the group. */
 data class Deleted(override val group: GroupRef?, val target: Long, val author: String? = null) : ChatContent
 
+/** An admin removed people from a group together with everything they wrote there. */
+data class MembersErased(override val group: GroupRef, val people: List<String>) : ChatContent
+
 data class Voted(override val group: GroupRef?, val author: String, val target: Long, val choices: List<Int>, val count: Long) : ChatContent
 
 data class PollClosed(override val group: GroupRef?, val target: Long) : ChatContent
@@ -135,6 +138,9 @@ data class RequestAnswered(val aci: String?, val group: String?, val answer: Ans
 }
 
 data class BlockedList(val acis: List<String>, val numbers: List<String>, val groups: List<String>) : SyncContent
+
+/** A contact was removed on another device of ours. */
+data class ContactGone(val aci: String?) : SyncContent
 
 /** Something of the account is to be read from the server again. */
 data class ReadAgain(val what: What) : SyncContent {

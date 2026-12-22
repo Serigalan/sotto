@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto.signal
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Bytes
+import com.serigalan.sotto.core.CallSignals
+import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.Engine
+import com.serigalan.sotto.core.GroupRef
+import com.serigalan.sotto.core.Notices
+import com.serigalan.sotto.core.Outcome
+import com.serigalan.sotto.core.Power
+import com.serigalan.sotto.core.Sender
+import com.serigalan.sotto.core.chatOf
+import com.serigalan.sotto.core.chatWith
+import com.serigalan.sotto.core.learnProfileKey
+import com.serigalan.sotto.core.person
+import com.serigalan.sotto.core.self
+import com.serigalan.sotto.core.set
+import com.serigalan.sotto.model.MessageState
+import com.serigalan.sotto.model.Role
+import com.serigalan.sotto.model.Standing
+import com.serigalan.sotto.store.Message
+import com.serigalan.sotto.store.SottoDb
+import com.serigalan.sotto.store.Store
+import java.util.Properties
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import org.signal.libsignal.protocol.IdentityKeyPair
+
+/** A whole Sotto without Android: database, core and encryption, connected to a [FakeSignal]. */
+internal class TestPhone(private val test: TestScope, private val server: FakeSignal, val aci: String, val number: Int, private val profileKey: Bytes, identity: IdentityKeyPair) {
+    private val thread = StandardTestDispatcher(test.testScheduler)
+    private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") }).also { SottoDb.Schema.create(it) }
+    val store = Store(driver, thread, thread)
+    val clock = Clock { START + test.currentTime }
+    val told = ArrayList<String>()
+    private val registration = Random.nextInt(1, 16000)
+    private val service = server.seenBy(aci, number)
+    val keeper = KeyKeeper(service, store, clock)
+    private val notices = object : Notices {
+        override fun arrived(message: Long) { told += "arrived" }
+        override fun readElsewhere(chat: Long) = Unit
+        override fun typing(chat: Long, person: Long, started: Boolean) = Unit
+        override fun calling(from: Sender, person: Long, signals: CallSignals, sentAt: Long, serverAt: Long) = Unit
+        override fun groupCall(chat: Long, era: String?) = Unit
+        override fun filesGone() = Unit
+    }
+    private val power = object : Power {
+        override fun moment() = Unit
+        override val inUse = true
+        override suspend fun <T> awake(block: suspend () -> T): T = block()
+        override suspend fun sleep(millis: Long) = delay(millis)
+    }
+    val engine = Engine(
+        store, EnvelopeOpener(clock, server.validator), PostOffice(service, store, Certificate(service, store, clock), clock),
+        { null }, clock, power, MutableStateFlow(true), notices, { Outcome.Done },
+    )
+    private val identityKeys = identity
+
+    suspend fun start(scope: CoroutineScope): TestPhone {
+        store.write {
+            this[Account.ACI] = aci
+            this[Account.DEVICE] = number.toLong()
+            this[Account.PASSWORD] = "secret"
+            this[Account.ACI_KEYS] = Bytes(identityKeys.serialize())
+            this[Account.ACI_REGISTRATION] = registration.toLong()
+            this[Account.PROFILE_KEY] = profileKey
+            this[Account.SELF] = person(aci)
+            personQueries.setKnown(true, self)
+        }
+        server.accounts.getValue(aci).devices[number] = FakeSignal.Device(number, registration) { envelope, at -> engine.inbox.keep(envelope, at) }
+        keeper.check()
+        scope.launch { engine.run() }
+        return this
+    }
+
+    suspend fun chat(with: TestPhone, knowsKey: Boolean = true): Long = store.write {
+        val person = person(with.aci)
+        personQueries.setKnown(true, person)
+        if (knowsKey) learnProfileKey(person, with.profileKey)
+        chatWith(person)
+    }
+
+    suspend fun group(key: ByteArray, vararg members: TestPhone): Long = store.write {
+        val ref = GroupRef(groupId(key)!!, Bytes(key), 1)
+        val chat = chatOf(ref)
+        grpQueries.setState(1, "Lesekreis", "", false, false, false, null, false, false, Standing.MEMBER, null, ref.id)
+        for (member in members) {
+            val person = person(member.aci)
+            learnProfileKey(person, member.profileKey)
+            grpQueries.putMember(ref.id, person, Role.MEMBER, null, 0)
+        }
+        chat
+    }
+
+    suspend fun messages(chat: Long): List<Message> =
+        store.read { messageQueries.newest(chat, 100).executeAsList().reversed().map { messageQueries.byId(it.id).executeAsOne() } }
+
+    suspend fun texts(chat: Long): List<String> = messages(chat).filter { it.details.event == null }.map { it.body }
+    suspend fun state(message: Long): MessageState = store.read { messageQueries.byId(message).executeAsOne().state }
+
+    companion object {
+        const val START = 1_780_000_000_000L
+
+        /** A new account with one device. */
+        suspend fun account(test: TestScope, server: FakeSignal): TestPhone {
+            val identity = IdentityKeyPair.generate()
+            val key = FakeSignal.key()
+            val aci = FakeSignal.aci()
+            server.accounts[aci] = FakeSignal.Account(identity, key.array)
+            return TestPhone(test, server, aci, 1, key, identity).start(test.backgroundScope)
+        }
+
+        /** Another device of the same account. */
+        suspend fun device(test: TestScope, server: FakeSignal, of: TestPhone, number: Int): TestPhone {
+            val account = server.accounts.getValue(of.aci)
+            return TestPhone(test, server, of.aci, number, of.profileKey, account.identity).start(test.backgroundScope)
+        }
+
+        /** The account registered anew on another phone: new keys, and nothing of the old device is left. */
+        suspend fun again(test: TestScope, server: FakeSignal, of: TestPhone): TestPhone {
+            val account = server.accounts.getValue(of.aci)
+            account.identity = IdentityKeyPair.generate()
+            account.devices.clear()
+            return TestPhone(test, server, of.aci, 1, of.profileKey, account.identity).start(test.backgroundScope)
+        }
+    }
+}

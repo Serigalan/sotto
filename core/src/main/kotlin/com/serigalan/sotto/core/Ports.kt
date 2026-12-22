@@ -72,8 +72,31 @@ interface Notices {
     fun filesGone()
 }
 
+/** The connection to Signal. */
+enum class Line {
+    /** Not even tried, because the device is not linked. */
+    OFF,
+    CONNECTING,
+    ONLINE,
+
+    /** Lost, and tried again in a while. */
+    WAITING,
+
+    /** The account no longer knows this device; it has to be linked again. */
+    SIGNED_OUT,
+
+    /** Signal does not accept this version any more. */
+    OUTDATED,
+}
+
 /** Keeps the phone awake while something is done, and wakes it in time. */
 interface Power {
+    /** Keeps it awake for a moment, for what is about to follow. */
+    fun moment()
+
+    /** Whether someone is looking at the screen. */
+    val inUse: Boolean
+
     suspend fun <T> awake(block: suspend () -> T): T
 
     /** Waits, also while the phone sleeps. */

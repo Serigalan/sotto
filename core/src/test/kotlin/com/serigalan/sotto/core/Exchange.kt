@@ -53,7 +53,6 @@ class Phone(val exchange: Exchange, test: TestScope, val name: String, val devic
     val store = Store(driver, thread, thread)
     val online = MutableStateFlow(true)
     val told = ArrayList<String>()
-    private val times = Times(exchange.clock)
     private val notices = object : Notices {
         override fun arrived(message: Long) { told += "arrived" }
         override fun readElsewhere(chat: Long) { told += "read" }
@@ -63,24 +62,16 @@ class Phone(val exchange: Exchange, test: TestScope, val name: String, val devic
         override fun filesGone() = Unit
     }
     private val power = object : Power {
+        override fun moment() = Unit
+        override val inUse = true
         override suspend fun <T> awake(block: suspend () -> T): T = block()
         override suspend fun sleep(millis: Long) = kotlinx.coroutines.delay(millis)
     }
-    private val sending = Sending(store, exchange.post(this), { null }, exchange.clock, times)
-    private val jobs = Jobs(store, exchange.clock, power, online) { work, _ ->
-        when (work) {
-            is Work.Message -> sending.message(work)
-            is Work.Say -> sending.say(work)
-            is Work.Receipts -> sending.receipts(work)
-            is Work.Tell -> sending.tell(work)
-            is Work.AskAgain -> sending.askAgain(work)
-            is Work.SendAgain -> sending.sendAgain(work)
-            else -> Outcome.Done
-        }
-    }
-    val inbox = Inbox(store, { _, envelope, _ -> exchange.letter(envelope) }, exchange.clock, notices, jobs::nudge)
-    val chatting = Chatting(store, exchange.clock, times, notices, jobs::nudge)
-    private val expiry = Expiry(store, exchange.clock, power, notices)
+    private val engine = Engine(
+        store, { _, envelope, _ -> exchange.letter(envelope) }, exchange.post(this), { null }, exchange.clock, power, online, notices, { Outcome.Done },
+    )
+    val inbox get() = engine.inbox
+    val chatting get() = engine.chatting
 
     suspend fun start(scope: CoroutineScope): Phone {
         store.write {
@@ -90,9 +81,7 @@ class Phone(val exchange: Exchange, test: TestScope, val name: String, val devic
             this[Account.SELF] = person(name)
             personQueries.setKnown(true, self)
         }
-        scope.launch { inbox.run() }
-        scope.launch { jobs.run(this) }
-        scope.launch { expiry.run() }
+        scope.launch { engine.run() }
         return this
     }
 

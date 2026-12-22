@@ -50,7 +50,7 @@ class Jobs(
         wake.trySend(Unit)
     }
 
-    suspend fun run(scope: CoroutineScope) {
+    suspend fun run(scope: CoroutineScope): kotlin.Nothing {
         while (true) {
             online.first { it }
             val heads = store.read { wireQueries.heads().executeAsList() }

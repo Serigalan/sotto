@@ -36,3 +36,15 @@ fun SottoDb.addEvent(chat: Long, author: Long, event: Event, at: Long, now: Long
     chatQueries.touch(at, chat)
     return id
 }
+
+/**
+ * The safety number with someone changed. Their chat says so; true when the user had compared the old number, so
+ * that the new one has to be accepted before anything is sent.
+ */
+fun SottoDb.noteNewKey(aci: String, now: Long): Boolean {
+    val person = personQueries.byAci(aci).executeAsOneOrNull() ?: return false
+    val chat = chatQueries.byPerson(person.id).executeAsOneOrNull()
+    if (chat != null && chat.active_at > 0) addEvent(chat.id, person.id, Event.NewKey, now, now)
+    if (person.verified) personQueries.setVerified(false, person.id)
+    return person.verified
+}
