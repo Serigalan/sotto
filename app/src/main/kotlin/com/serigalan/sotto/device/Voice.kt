@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto.device
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaDataSource
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.os.PowerManager
+import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
+import android.util.Log
+import java.io.FileDescriptor
+import java.io.FileInputStream
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Sound that lies in memory, since on the disk it is encrypted. */
+private class Sound(private val bytes: ByteArray) : MediaDataSource() {
+    override fun getSize(): Long = bytes.size.toLong()
+    override fun close() = Unit
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (position >= bytes.size) return -1
+        val count = minOf(size, bytes.size - position.toInt())
+        bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
+        return count
+    }
+}
+
+/** How long a sound is, in milliseconds. */
+fun lengthOf(sound: ByteArray): Long? = try {
+    MediaMetadataRetriever().use { reader ->
+        reader.setDataSource(Sound(sound))
+        reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+    }
+} catch (_: RuntimeException) {
+    null
+}
+
+/** Plays one voice note at a time, and the next one after it. All of it happens on the main thread. */
+class VoicePlayer(private val context: Context, private val scope: CoroutineScope) {
+    data class Playing(val file: Long, val at: Long, val length: Long, val speed: Float)
+
+    private val now = MutableStateFlow<Playing?>(null)
+    val playing: StateFlow<Playing?> = now
+    private var player: MediaPlayer? = null
+    private var ticking: Job? = null
+    private var speed = 1f
+
+    /** Plays [file], whose sound [load] brings. At its end [next] says what follows. */
+    fun play(file: Long, load: suspend (Long) -> ByteArray?, next: suspend (Long) -> Long?) {
+        stop()
+        ticking = scope.launch(Dispatchers.Main) {
+            val sound = withContext(Dispatchers.IO) { load(file) } ?: return@launch
+            val new = MediaPlayer()
+            try {
+                new.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                new.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
+                new.setDataSource(Sound(sound))
+                new.prepare()
+                new.start()
+                new.playbackParams = new.playbackParams.setSpeed(speed)
+            } catch (e: IOException) {
+                Log.w("Voice", "cannot play", e)
+                new.release()
+                return@launch
+            }
+            player = new
+            var over = false
+            new.setOnCompletionListener { over = true }
+            while (!over) {
+                now.value = Playing(file, new.currentPosition.toLong(), new.duration.toLong(), speed)
+                // Once a second is enough to see it move, and as much as e-ink should have to do.
+                delay(if (new.duration - new.currentPosition < 1000) 150 else 1000)
+            }
+            val following = next(file)
+            stop()
+            if (following != null) play(following, load, next)
+        }
+    }
+
+    fun stop() {
+        val old = player
+        player = null
+        now.value = null
+        if (old != null) {
+            old.setOnCompletionListener(null)
+            old.release()
+        }
+        ticking?.cancel()
+        ticking = null
+    }
+
+    /** Once, one and a half times, twice as fast, and from the beginning. The speed holds for the next ones too. */
+    fun faster() {
+        speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+        val current = player ?: return
+        current.playbackParams = current.playbackParams.setSpeed(speed)
+        now.value = now.value?.copy(speed = speed)
+    }
+}
+
+/** Records a voice note. It only ever lies in memory until it is encrypted. */
+class VoiceRecorder(private val context: Context) {
+    class Note(val sound: ByteArray, val length: Long)
+
+    private var recorder: MediaRecorder? = null
+    private var file: FileDescriptor? = null
+    private var since = 0L
+
+    val length: Long get() = if (recorder == null) 0 else SystemClock.elapsedRealtime() - since
+
+    /** False when the microphone is not to be had. */
+    fun start(): Boolean {
+        val memory = Os.memfd_create("voice", 0)
+        val new = MediaRecorder(context)
+        return try {
+            new.setAudioSource(MediaRecorder.AudioSource.MIC)
+            new.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            new.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            new.setAudioChannels(1)
+            new.setAudioSamplingRate(44_100)
+            new.setAudioEncodingBitRate(48_000)
+            new.setOutputFile(memory)
+            new.prepare()
+            new.start()
+            recorder = new
+            file = memory
+            since = SystemClock.elapsedRealtime()
+            true
+        } catch (e: Exception) {
+            Log.w("Voice", "cannot record", e)
+            new.release()
+            Os.close(memory)
+            false
+        }
+    }
+
+    /** Ends the recording. Null when it was too short to hold anything. */
+    fun finish(): Note? {
+        val old = recorder ?: return null
+        val memory = file ?: return null
+        val length = length
+        recorder = null
+        file = null
+        return try {
+            old.stop()
+            Os.lseek(memory, 0, OsConstants.SEEK_SET)
+            val sound = FileInputStream(memory).readBytes()
+            if (length < SHORTEST || sound.isEmpty()) null else Note(sound, length)
+        } catch (_: RuntimeException) {
+            // Stopped before the first sound.
+            null
+        } finally {
+            old.release()
+            Os.close(memory)
+        }
+    }
+
+    companion object {
+        const val TYPE = "audio/mp4"
+        private const val SHORTEST = 500L
+    }
+}

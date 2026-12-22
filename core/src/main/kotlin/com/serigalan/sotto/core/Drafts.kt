@@ -8,12 +8,15 @@ import com.serigalan.sotto.store.SottoDb
 /** The other way round from filing: what is kept here, as the wire names it. */
 internal fun SottoDb.draftOf(message: Message): Draft {
     val details = message.details
+    val files = attachmentQueries.of(message.id).executeAsList()
+    // All of a long text is in a file; the message itself only has its beginning, for those who cannot load it.
+    val long = files.any { it.content_type == LONG_TEXT }
     return Draft(
-        text = message.body,
+        text = if (long) message.body.beginning() else message.body,
         styles = details.styles,
         mentions = named(details.mentions),
         quote = details.quote?.let { Quoted(aciOf(it.author), it.sentAt, it.text, named(it.mentions), it.file, it.poll) },
-        files = attachmentQueries.of(message.id).executeAsList().mapNotNull { file ->
+        files = files.mapNotNull { file ->
             file.remote?.let { Attached(file.kind, file.content_type, file.name, file.size, file.width, file.height, file.duration, Bytes(it)) }
         },
         link = details.link,
@@ -23,6 +26,25 @@ internal fun SottoDb.draftOf(message: Message): Draft {
         timer = message.timer,
         timerVersion = chatQueries.byId(message.chat).executeAsOne().takeIf { it.person != null }?.timer_version,
     )
+}
+
+/** The type of the file a long text is in. */
+const val LONG_TEXT = "text/x-signal-plain"
+
+/** How many bytes of text a message itself may have. */
+const val MOST_TEXT = 2048
+
+/** As much of a text as a message itself may have, without cutting a character in two. */
+internal fun String.beginning(): String {
+    var bytes = 0
+    var at = 0
+    while (at < length) {
+        val point = codePointAt(at)
+        bytes += if (point < 0x80) 1 else if (point < 0x800) 2 else if (point < 0x10000) 3 else 4
+        if (bytes > MOST_TEXT) break
+        at += Character.charCount(point)
+    }
+    return substring(0, at)
 }
 
 /** Someone without an ACI cannot be named on the wire; the text then keeps its mark. */

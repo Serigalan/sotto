@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.signal
 
+import com.serigalan.sotto.core.MediaFiles
 import java.io.Closeable
 import java.io.FilterOutputStream
 import java.io.OutputStream
@@ -11,10 +12,6 @@ import javax.crypto.CipherOutputStream
 import javax.crypto.Mac
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.ln
-import kotlin.math.pow
 import org.signal.archive.proto.BackupInfo
 import org.signal.archive.proto.Frame
 import org.signal.libsignal.messagebackup.MessageBackupKey
@@ -66,7 +63,7 @@ internal class ArchiveWriter(private val out: OutputStream, key: MessageBackupKe
     override fun close() {
         zipped.finish()
         val zeros = ByteArray(64 * 1024)
-        var left = padded(zippedSize) - zippedSize
+        var left = MediaFiles.padded(zippedSize) - zippedSize
         while (left > 0) {
             val part = minOf(left, zeros.size.toLong()).toInt()
             encrypted.write(zeros, 0, part)
@@ -77,6 +74,3 @@ internal class ArchiveWriter(private val out: OutputStream, key: MessageBackupKe
         out.close()
     }
 }
-
-/** Files are filled up to one of few sizes, so that their size does not tell what is in them. */
-internal fun padded(size: Long): Long = maxOf(541, floor(1.05.pow(ceil(ln(size.toDouble()) / ln(1.05)))).toLong()).coerceAtLeast(size)

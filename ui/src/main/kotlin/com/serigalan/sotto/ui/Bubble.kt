@@ -4,6 +4,7 @@ package com.serigalan.sotto.ui
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,7 +55,7 @@ internal fun InlineButton(label: String, onClick: () -> Unit, modifier: Modifier
  * corner at its foot. A long press opens what can be done with it.
  */
 @Composable
-internal fun Bubble(message: MessageUi, large: Boolean, on: ChatActions) {
+internal fun Bubble(message: MessageUi, large: Boolean, playing: PlayingUi?, on: ChatActions) {
     val mine = message.mine
     Column(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 16.dp),
@@ -73,7 +74,15 @@ internal fun Bubble(message: MessageUi, large: Boolean, on: ChatActions) {
                 .padding(horizontal = 10.dp, vertical = 7.dp),
         ) {
             message.quote?.let { Quote(it, Modifier.padding(bottom = 6.dp)) { on.quoted(message.id) } }
+            if (message.photos.isNotEmpty()) Box(Modifier.padding(vertical = 3.dp)) { Photos(message.photos, on) }
+            message.once?.let { Once(it) { on.once(message.id) } }
+            message.voice?.let { VoiceLine(it, playing, on) }
+            for (file in message.files) FileLine(file, on)
+            message.poll?.let { PollBox(it, message.id, on) }
+            message.cards.forEachIndexed { i, card -> Card(card, { on.write(message.id, i) }, { on.keep(message.id, i) }) }
             message.text?.let { MessageText(it, messageStyle(large), message.id, on::link) }
+            message.link?.let { LinkBox(it) { on.link(it.url) } }
+            message.place?.let { InlineButton(stringResource(R.string.show_on_map), { on.place(it) }, Modifier.padding(top = 8.dp).fillMaxWidth(), Glyphs.Place) }
             message.note?.let { TextMMD(it, style = messageStyle(large).copy(fontStyle = FontStyle.Italic)) }
             if (message.sent == SentUi.FAILED) {
                 InlineButton(stringResource(R.string.send_again), { on.again(message.id) }, Modifier.padding(top = 8.dp).fillMaxWidth(), Glyphs.Send)

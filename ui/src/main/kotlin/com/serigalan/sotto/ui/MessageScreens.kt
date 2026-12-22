@@ -41,6 +41,9 @@ data class MessageMenuUi(
     val canEdit: Boolean = false,
     val canCopy: Boolean = true,
     val canSendAgain: Boolean = false,
+    val canForward: Boolean = false,
+    /** A file of the message can be put into "Download" or opened elsewhere. */
+    val hasFile: Boolean = false,
     /** Who reacted with what, in short; null if nobody did. */
     val reactions: String? = null,
 )
@@ -52,24 +55,25 @@ open class MessageMenuActions {
     open fun edit() = Unit
     open fun copy() = Unit
     open fun sendAgain() = Unit
+    open fun forward() = Unit
+    open fun file() = Unit
     open fun reactions() = Unit
     open fun info() = Unit
     open fun delete() = Unit
 }
 
-/** What can be done with a message. */
+/** What can be done with a message. Its beginning is the title, so that all of it fits on one page for most messages. */
 @Composable
 fun MessageMenuScreen(ui: MessageMenuUi, on: MessageMenuActions) {
-    Screen(stringResource(R.string.message), on::back, ui.subtitle) {
+    Screen(ui.preview, on::back, ui.subtitle) {
         Menu {
-            row("preview") {
-                ListRow { TextMMD(ui.preview, style = KitType.Body, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            }
             if (ui.canAnswer) row("react") { ReactRow(ui.mine, on::react) }
             if (ui.canSendAgain) action(R.string.send_again, Glyphs.Send, on::sendAgain)
             if (ui.canAnswer) action(R.string.answer, Glyphs.Reply, on::answer)
             if (ui.canEdit) action(R.string.edit, onClick = on::edit)
+            if (ui.canForward) page(R.string.forward, onClick = on::forward)
             if (ui.canCopy) action(R.string.copy, onClick = on::copy)
+            if (ui.hasFile) page(R.string.file, onClick = on::file)
             page(R.string.delete, onClick = on::delete)
             page(R.string.info, onClick = on::info)
             if (ui.reactions != null) page(R.string.reactions, ui.reactions, on::reactions)
@@ -91,6 +95,19 @@ private fun ReactRow(mine: String?, onReact: (String) -> Unit) {
                     Modifier.size(44.dp).then(if (emoji == mine) Modifier.border(2.dp, Ink, RoundedCornerShape(10.dp)) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) { TextMMD(emoji, style = KitType.Body.copy(fontSize = 28.sp, lineHeight = 34.sp)) }
+            }
+        }
+    }
+}
+
+/** What can be done with a file that is not shown here. */
+@Composable
+fun FileMenuScreen(name: String, detail: String, here: Boolean, onBack: () -> Unit, onSave: () -> Unit, onOpen: () -> Unit) {
+    Screen(name, onBack, detail) {
+        Menu {
+            if (here) {
+                action(R.string.save, Glyphs.Download, onSave)
+                action(R.string.open_elsewhere, Glyphs.Forward, onOpen)
             }
         }
     }

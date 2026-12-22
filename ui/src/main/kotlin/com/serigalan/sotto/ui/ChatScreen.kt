@@ -49,6 +49,33 @@ open class ChatActions {
     open fun again(message: Long) = Unit
     open fun link(url: String) = Unit
 
+    /** Loads a file that is not here yet. */
+    open fun load(file: Long) = Unit
+    open fun photo(file: Long) = Unit
+    open fun file(file: Long) = Unit
+
+    /** Shows a photo that can be seen once. */
+    open fun once(message: Long) = Unit
+
+    /** Plays a voice note, or stops it. */
+    open fun play(file: Long) = Unit
+
+    /** The next speed for the voice note that plays. */
+    open fun speed() = Unit
+    open fun vote(message: Long, option: Int) = Unit
+
+    /** Who voted for what. */
+    open fun votes(message: Long) = Unit
+
+    /** Writes to whom a contact card is of, or puts the card into the phone book. */
+    open fun write(message: Long, card: Int) = Unit
+    open fun keep(message: Long, card: Int) = Unit
+    open fun place(place: Place) = Unit
+
+    /** Begins a voice note, throws it away, or sends it. */
+    open fun record() = Unit
+    open fun discard() = Unit
+
     /** The oldest message there is comes into view, so more are needed. */
     open fun older() = Unit
     open fun attach() = Unit
@@ -100,6 +127,7 @@ fun ChatScreen(ui: ChatUi, place: ChatPlace, composer: ComposerState, on: ChatAc
     Screen(ui.title, on::back, ui.subtitle, actions, on::details, foot = {
         when (val foot = ui.foot) {
             Foot.Write -> Composer(composer, ui, on)
+            is Foot.Recording -> RecordingFoot(foot, on)
             is Foot.Closed -> ClosedFoot(foot)
             is Foot.Question -> QuestionFoot(foot, on::answer)
         }
@@ -126,7 +154,7 @@ private fun Messages(ui: ChatUi, place: ChatPlace, on: ChatActions) {
                     is Entry.Day -> Between(entry.text, bold = true)
                     Entry.Unread -> NewLine()
                     is Entry.News -> Between(stringResource(R.string.news_at, entry.text, entry.time), bold = false)
-                    is Entry.Message -> Bubble(entry.message, ui.large, on)
+                    is Entry.Message -> Bubble(entry.message, ui.large, ui.playing, on)
                 }
             }
         }

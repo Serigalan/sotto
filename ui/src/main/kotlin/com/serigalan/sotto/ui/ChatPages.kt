@@ -16,7 +16,7 @@ import com.serigalan.kompakt.kit.detectPageSwipes
 import kotlinx.coroutines.launch
 
 /** What overlaps between one screen of a conversation and the next, so that the eye keeps its place. */
-private val OVERLAP = 48.dp
+internal val OVERLAP = 48.dp
 
 /**
  * Pages for what the kit's pages cannot hold, such as a conversation, which is laid out from its newest message and

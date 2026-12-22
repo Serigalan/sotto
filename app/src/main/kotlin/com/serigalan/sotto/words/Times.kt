@@ -51,6 +51,12 @@ class Times(private val context: Context, private val now: () -> Long, private v
         return if (date == today()) clock(at) else date.format(shape(if (date.year == today().year) "dMMM" else "dMMMyyyy")) + ", " + clock(at)
     }
 
+    /** "2:05", for sounds and calls. */
+    fun length(millis: Long): String {
+        val seconds = (millis + 500) / 1000
+        return if (seconds < 3600) "%d:%02d".format(seconds / 60, seconds % 60) else "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+    }
+
     /** How long until the words for days change. */
     fun untilMidnight(): Long = Duration.between(Instant.ofEpochMilli(now()), today().plusDays(1).atStartOfDay(zone())).toMillis().coerceAtLeast(1)
 

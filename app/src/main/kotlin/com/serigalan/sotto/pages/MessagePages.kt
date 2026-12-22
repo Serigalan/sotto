@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.core.LONG_TEXT
 import com.serigalan.sotto.core.spelled
+import com.serigalan.sotto.model.AttachmentState
 import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.model.MessageState
 import com.serigalan.sotto.model.Role
@@ -35,9 +37,13 @@ import kotlinx.coroutines.launch
 /** Signal's apps change and take back messages of others for a day. */
 private const val A_DAY = 24 * 3_600_000L
 
+/** The first file of a message that is on the phone. */
+private fun SottoDb.file(message: Long): Long? =
+    attachmentQueries.of(message).executeAsList().firstOrNull { it.state == AttachmentState.HERE && it.content_type != LONG_TEXT }?.id
+
 /** What can be done with a message. */
 class MessagePage(parts: Parts, private val chat: ChatPage, private val message: Long) : Page(parts) {
-    private val ui = parts.live(Table.MESSAGE, Table.REACTION, Table.PERSON) { words -> menu(words) }.held()
+    private val ui = parts.live(Table.MESSAGE, Table.REACTION, Table.PERSON, Table.ATTACHMENT) { words -> menu(words) }.held()
 
     private fun SottoDb.menu(words: Words): MessageMenuUi? {
         val row = messageQueries.byId(message).executeAsOneOrNull() ?: return null
@@ -53,6 +59,8 @@ class MessagePage(parts: Parts, private val chat: ChatPage, private val message:
             canEdit = row.outgoing && row.kind == MessageKind.TEXT && row.body.isNotEmpty() && row.viewed == null && row.isFresh() && row.state != MessageState.FAILED,
             canCopy = row.body.isNotEmpty(),
             canSendAgain = row.state == MessageState.FAILED,
+            canForward = row.kind == MessageKind.TEXT && row.viewed == null && row.details.other == null,
+            hasFile = row.viewed == null && file(message) != null,
             reactions = counted(reactions.map { it.emoji }).joinToString("  ").ifEmpty { null },
         )
     }
@@ -95,6 +103,12 @@ class MessagePage(parts: Parts, private val chat: ChatPage, private val message:
                 nav.back()
                 nav.say(parts.words.text(R.string.copied))
             }
+        }
+
+        override fun forward() = nav.open(ForwardPage(parts, chat, message))
+
+        override fun file() {
+            scope.launch { parts.store.read { file(message) }?.let { nav.open(FilePage(parts, it)) } }
         }
 
         override fun reactions() = nav.open(ReactionsPage(parts, message))

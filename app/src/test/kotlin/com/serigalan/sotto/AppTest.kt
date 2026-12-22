@@ -60,7 +60,7 @@ class AppTest {
 
     @Test fun readsWritesAndReacts() {
         waitFor("Ada Lovelace")
-        waitFor("Grace: Ich bringe Kaffee mit")
+        waitFor("Ada: Umfrage: Was lesen wir?")
         shot("a1-list")
         tap("Ada Lovelace")
         // The chat opens at what is new, and it counts as read then.
@@ -164,6 +164,50 @@ class AppTest {
         tap("Mitglieder")
         waitFor("Admin")
         shot("e4-members")
+    }
+
+    @Test fun peopleVoteAndForward() {
+        tap("Lesekreis")
+        waitFor("Was lesen wir?")
+        tap("Emma")
+        rule.waitUntil(10_000) { votes("Emma") == 1L }
+        shot("g1-voted")
+        tap("Stimmen ansehen")
+        waitFor("Umfragedetails")
+        tap("Middlemarch")
+        waitFor("Grace Hopper")
+        tapOn("Zurück")
+        tapOn("Zurück")
+
+        press("Ich bringe Kaffee mit")
+        tap("Weiterleiten")
+        waitFor("1 Nachricht ausgewählt")
+        shot("g2-forward")
+        rule.onNodeWithText("Weiter").performClick()
+        waitFor("Weiterleiten an")
+        rule.onAllNodesWithText("Ada Lovelace")[0].performClick()
+        tap("Senden")
+        rule.waitUntil(10_000) { newest().first == "Ich bringe Kaffee mit" }
+        // The notice lies over the line to write in until it is tapped, or its time is over.
+        tap("Weitergeleitet")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Weitergeleitet").fetchSemanticsNodes().isEmpty() }
+
+        tapOn("Anhängen")
+        tap("Umfrage erstellen")
+        waitFor("Option 2")
+        shot("g3-new-poll")
+        for ((label, text) in listOf(0 to "Wann?", 1 to "Heute", 2 to "Morgen")) rule.onAllNodes(hasSetTextAction())[label].performTextInput(text)
+        tap("Senden")
+        rule.waitUntil(10_000) { runBlocking { parts.store.read { messageQueries.newest(chatQueries.byGroup("group").executeAsOne().id, 1).executeAsOne().body } } == "Wann?" }
+        waitFor("Morgen")
+    }
+
+    private fun votes(option: String) = runBlocking {
+        parts.store.read {
+            val poll = messageQueries.newest(chatQueries.byGroup("group").executeAsOne().id, 5).executeAsList().first { it.details.poll != null }
+            val index = poll.details.poll!!.options.indexOf(option).toString()
+            messageQueries.votes(poll.id).executeAsList().count { index in it.choices.split(',') }.toLong()
+        }
     }
 
     @Test fun messagesCanDisappear() {

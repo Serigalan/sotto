@@ -9,7 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 /** Loads files from Signal's file servers. They come as they are kept there, that is, encrypted. */
@@ -39,6 +42,26 @@ internal class Files(private val http: Http, private val server: (Int) -> String
         }
     }
 
+    /** Brings a [file] to the [place] Signal gave for it, as it is. */
+    @Throws(IOException::class)
+    suspend fun store(place: UploadPlace, file: File): Reply<Unit> {
+        val body = file.asRequestBody(BINARY)
+        fun to(url: String) = Request.Builder().url(url)
+        fun Request.Builder.told(): Request.Builder = apply { for ((name, value) in place.headers) if (!name.equals("host", ignoreCase = true)) header(name, value) }
+        // The servers speak differently: one gives a second address first, the other takes the file right away.
+        if (place.cdn == 3) {
+            val request = to(place.url).told().header("Tus-Resumable", "1.0.0").header("Upload-Length", file.length().toString())
+            return http.call(request.post(file.asRequestBody(OFFSET)).build()).reply { }
+        }
+        val opened = http.call(to(place.url).told().post(ByteArray(0).toRequestBody(BINARY)).build()).reply { it.header("Location") }
+        val location = when (opened) {
+            is Reply.Ok -> opened.value ?: return Reply.No(0, "no place to upload to")
+            is Reply.Later -> return opened
+            is Reply.No -> return opened
+        }
+        return http.call(to(location).header("Content-Range", "bytes 0-${file.length() - 1}/${file.length()}").put(body).build()).reply { }
+    }
+
     private class TooLarge : Exception()
 
     private suspend fun copy(response: Response, into: File, start: Long, most: Long, progress: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {
@@ -60,5 +83,10 @@ internal class Files(private val http: Http, private val server: (Int) -> String
                 progress(done, whole)
             }
         }
+    }
+
+    private companion object {
+        val BINARY = "application/octet-stream".toMediaType()
+        val OFFSET = "application/offset+octet-stream".toMediaType()
     }
 }

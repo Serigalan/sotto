@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.pages
 
+import com.serigalan.sotto.core.LONG_TEXT
 import com.serigalan.sotto.core.spelled
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.ui.NamedUi
@@ -17,7 +18,7 @@ internal fun SottoDb.quoteOf(message: Long, words: Words): QuoteUi? {
 
 internal fun SottoDb.summaryOf(message: Long, words: Words, names: Names = Names(this, words)): String {
     val row = messageQueries.byId(message).executeAsOneOrNull() ?: return ""
-    val file = attachmentQueries.of(message).executeAsList().firstOrNull()?.kind
+    val file = attachmentQueries.of(message).executeAsList().firstOrNull { it.content_type != LONG_TEXT }?.kind
     return words.summary(row.kind, row.body, row.details, file, row.viewed != null, names)
 }
 

@@ -47,8 +47,10 @@ encryption is saved before anything encrypted with it leaves the phone.
 ## What is kept, and how
 
 - The database is encrypted with SQLCipher. Its key is random and wrapped by the Android Keystore.
-- Files lie encrypted in the form Signal's local backups use for media, each with a key of its own, so that a
-  backup copies files instead of encrypting them again.
+- Files lie encrypted in the form in which Signal sends them, each with a key of its own (`MediaFiles`): what was
+  loaded stays as it came, what is sent goes as it is, and a backup copies files instead of encrypting them again.
+  A file is only opened in memory, never written to the disk in plain, unless the user saves it or opens it with
+  another app.
 - Nothing is stored in the words of the interface. An event is kept as what happened (`Event`) and put into words
   when it is shown, so the language can change at any time.
 - People are rows of their own; messages, mentions and reactions refer to them, so a new name shows everywhere.

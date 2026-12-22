@@ -3,6 +3,10 @@ package com.serigalan.sotto.words
 
 import android.content.Context
 import android.telephony.PhoneNumberUtils
+import android.telephony.TelephonyManager
+import android.text.format.Formatter
+import android.webkit.MimeTypeMap
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.LinkStep
@@ -15,6 +19,7 @@ import com.serigalan.sotto.model.GroupNews
 import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.model.Other
 import com.serigalan.sotto.ui.R
+import java.text.NumberFormat
 
 /** Puts what the database holds into words: nothing there is kept in a language. */
 class Words(private val context: Context, now: () -> Long) {
@@ -22,8 +27,28 @@ class Words(private val context: Context, now: () -> Long) {
 
     fun text(@StringRes id: Int, vararg gaps: Any): String = context.getString(id, *gaps)
 
+    fun count(@PluralsRes id: Int, count: Int): String = context.resources.getQuantityString(id, count, count)
+
     /** "+49 1515 550100" */
     fun number(e164: String): String = PhoneNumberUtils.formatNumber(e164, "") ?: e164
+
+    /** A number however it is written, as Signal names it; one without a country is taken for one of the phone's own. */
+    fun e164(number: String): String? {
+        val country = context.getSystemService(TelephonyManager::class.java)?.networkCountryIso?.ifEmpty { null } ?: context.resources.configuration.locales[0].country
+        return PhoneNumberUtils.formatNumberToE164(number, country.uppercase())
+    }
+
+    /** "1.5×" */
+    fun speed(speed: Float): String = NumberFormat.getInstance(context.resources.configuration.locales[0]).format(speed) + "×"
+
+    /** "1.2 MB" */
+    fun size(bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
+
+    /** "PDF · 1.2 MB" */
+    fun about(contentType: String, name: String?, bytes: Long): String {
+        val ending = name?.substringAfterLast('.', "")?.takeIf { it.length in 1..5 } ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType)
+        return listOfNotNull(ending?.uppercase(), size(bytes)).joinToString(" · ")
+    }
 
     /** What a message is, in one line, as for the list of chats, a notification or a quote. */
     fun summary(kind: MessageKind, body: String, details: Details, file: AttachmentKind?, viewOnce: Boolean, names: Names): String {

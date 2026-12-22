@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.serigalan.kompakt.kit.ActionRow
 import com.serigalan.kompakt.kit.ChoiceRow
 import com.serigalan.kompakt.kit.EntryRow
@@ -46,7 +47,7 @@ fun Screen(
     }
 }
 
-/** A list of one kind of thing, such as chats or people. */
+/** A list of one kind of thing, such as chats or people. Rows of only [oneLine] may get lower where there is little room. */
 @Composable
 fun Rows(
     count: Int,
@@ -54,8 +55,9 @@ fun Rows(
     state: RowPagerState = rememberRowPagerState(),
     onBefore: (() -> Unit)? = null,
     onAfter: (() -> Unit)? = null,
+    oneLine: Boolean = false,
     row: @Composable (Int) -> Unit,
-) = PagedRows(count, state = state, rows = ROWS, key = key, onBefore = onBefore, onAfter = onAfter, row = row)
+) = PagedRows(count, rowHeight = if (oneLine) 46.dp else 72.dp, state = state, rows = ROWS, key = key, onBefore = onBefore, onAfter = onAfter, row = row)
 
 /** A page of settings or of things to do. There are no headings: what belongs together gets a page of its own. */
 @Composable

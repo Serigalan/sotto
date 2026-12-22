@@ -67,8 +67,9 @@ class Phone(val exchange: Exchange, test: TestScope, val name: String, val devic
         override suspend fun <T> awake(block: suspend () -> T): T = block()
         override suspend fun sleep(millis: Long) = kotlinx.coroutines.delay(millis)
     }
+    val media = MediaFiles(java.nio.file.Files.createTempDirectory("media").toFile().also { it.deleteOnExit() })
     private val engine = Engine(
-        store, { _, envelope, _ -> exchange.letter(envelope) }, exchange.post(this), { null }, exchange.clock, power, online, notices, { Outcome.Done },
+        store, media, { _, envelope, _ -> exchange.letter(envelope) }, exchange.post(this), { null }, exchange.clock, power, online, notices, { Outcome.Done },
     )
     val inbox get() = engine.inbox
     val chatting get() = engine.chatting

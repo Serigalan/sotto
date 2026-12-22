@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.core
 
+import com.serigalan.sotto.model.AttachmentKind
+import com.serigalan.sotto.model.AttachmentState
 import com.serigalan.sotto.model.Details
 import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.MessageKind
@@ -8,6 +10,7 @@ import com.serigalan.sotto.model.MessageState
 import com.serigalan.sotto.model.Poll
 import com.serigalan.sotto.model.Quote
 import com.serigalan.sotto.model.Role
+import com.serigalan.sotto.store.Message
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
 
@@ -15,22 +18,89 @@ import com.serigalan.sotto.store.Store
  * What the user does in a chat. Everything shows here at once and goes on the list of [Work], from where it
  * reaches the others as soon as there is a connection.
  */
-class Chatting(private val store: Store, private val clock: Clock, private val times: Times, private val notices: Notices, private val worked: () -> Unit) {
+class Chatting(
+    private val store: Store, private val media: MediaFiles, private val clock: Clock, private val times: Times,
+    private val notices: Notices, private val worked: () -> Unit,
+) {
 
     private suspend fun <T> change(block: SottoDb.() -> T): T = store.write(block).also { worked() }
 
     private fun SottoDb.say(chat: Long, change: Change, at: Long = times.next()) = todo(Work.Say(chat, at, change), clock.now())
 
-    /** Writes a message; [details] holds styles, mentions and the like, [answers] is the message it answers. */
-    suspend fun write(chat: Long, text: String, details: Details = Details.NONE, answers: Long? = null): Long = change {
-        val quoted = answers?.let { messageQueries.byId(it).executeAsOneOrNull() }
-        val quote = quoted?.let {
-            val file = attachmentQueries.of(it.id).executeAsList().firstOrNull()?.kind
-            Quote(it.author, latestTime(it.id, it.sent_at), it.body, it.details.mentions, file, it.kind == MessageKind.POLL)
+    /**
+     * Writes a message; [details] holds styles, mentions and the like, [answers] is the message it answers. With
+     * [viewOnce] its photo can be looked at once.
+     */
+    suspend fun write(
+        chat: Long, text: String, details: Details = Details.NONE, answers: Long? = null, files: List<NewFile> = emptyList(), viewOnce: Boolean = false,
+    ): Long {
+        val all = files + listOfNotNull(longText(text))
+        return change {
+            val quoted = answers?.let { messageQueries.byId(it).executeAsOneOrNull() }
+            val quote = quoted?.let {
+                val file = attachmentQueries.of(it.id).executeAsList().firstOrNull { file -> file.content_type != LONG_TEXT }?.kind
+                Quote(it.author, latestTime(it.id, it.sent_at), it.body.beginning(), it.details.mentions, file, it.kind == MessageKind.POLL)
+            }
+            val id = add(chat, MessageKind.TEXT, text, details.copy(quote = quote), viewOnce)
+            all.forEachIndexed { i, file -> addFile(id, i, file) }
+            if (files.isEmpty()) chatQueries.setDraft(null, chat)
+            id
         }
-        val id = add(chat, MessageKind.TEXT, text, details.copy(quote = quote))
-        chatQueries.setDraft(null, chat)
-        id
+    }
+
+    /** What does not fit into a message is sent as a file. */
+    private fun longText(text: String): NewFile? =
+        if (text.beginning().length == text.length) null else NewFile(media.keep(text.byteInputStream()), AttachmentKind.FILE, LONG_TEXT)
+
+    private fun SottoDb.addFile(message: Long, place: Int, file: NewFile) = attachmentQueries.add(
+        message, place.toLong(), file.kind, file.contentType, file.name, file.kept.size, file.width, file.height, file.duration, null,
+        AttachmentState.HERE, file.kept.name, file.kept.key.array, file.kept.hash.array,
+    )
+
+    /**
+     * Sends messages on to other chats, one after another as they were written. Whoever is mentioned in them may not be
+     * known there, so [spell] writes the text out. What was not loaded cannot go along; tells how many files that were.
+     */
+    suspend fun forward(messages: List<Long>, chats: List<Long>, spell: SottoDb.(Message) -> Pair<String, Details>): Int = change {
+        var missing = 0
+        for (message in messages) {
+            val row = messageQueries.byId(message).executeAsOneOrNull()?.takeIf { it.kind == MessageKind.TEXT && it.viewed == null } ?: continue
+            val (here, away) = attachmentQueries.of(message).executeAsList().partition { it.state == AttachmentState.HERE }
+            missing += away.size
+            val (text, details) = spell(row)
+            if (text.isEmpty() && here.isEmpty() && details.cards.isEmpty()) continue
+            for (chat in chats) {
+                val id = add(chat, MessageKind.TEXT, text, details)
+                here.forEachIndexed { i, file ->
+                    attachmentQueries.add(id, i.toLong(), file.kind, file.content_type, file.name, file.size, file.width, file.height, file.duration, null, file.state, file.file_, file.file_key, file.file_hash)
+                }
+            }
+        }
+        missing
+    }
+
+    /** Loads a file that is not on this phone yet. */
+    suspend fun load(attachment: Long) = change {
+        val row = attachmentQueries.byId(attachment).executeAsOneOrNull() ?: return@change
+        if (row.state == AttachmentState.OFFERED) todo(Work.LoadFile(attachment), clock.now(), once = true)
+    }
+
+    /** Someone looked at a photo that can be seen once, or listened to a voice note; the first is gone after that. */
+    suspend fun viewed(message: Long) {
+        change {
+            val row = messageQueries.byId(message).executeAsOneOrNull() ?: return@change
+            val once = row.viewed != null
+            if (row.outgoing || row.viewed == 1L) return@change
+            if (once) {
+                messageQueries.setViewed(message)
+                attachmentQueries.goneIn(message)
+            }
+            tell(News.Viewed(aciOf(row.author), row.sent_at, once))
+            if (this[Choice.READ_RECEIPTS] != false && !chatQueries.byId(row.chat).executeAsOne().request) {
+                todo(Work.Receipts(row.author, Receipt.Kind.VIEWED, listOf(row.sent_at)), clock.now())
+            }
+        }
+        notices.filesGone()
     }
 
     suspend fun askPoll(chat: Long, question: String, options: List<String>, several: Boolean): Long = change {
@@ -67,10 +137,17 @@ class Chatting(private val store: Store, private val clock: Clock, private val t
         todo(Work.Message(message, row.chat), clock.now())
     }
 
-    suspend fun edit(message: Long, text: String, details: Details) = change {
-        val row = messageQueries.byId(message).executeAsOneOrNull() ?: return@change
+    suspend fun edit(message: Long, text: String, details: Details) {
+        val long = longText(text)
+        change { edit(message, text, details, long) }
+    }
+
+    private fun SottoDb.edit(message: Long, text: String, details: Details, long: NewFile?) {
+        val row = messageQueries.byId(message).executeAsOneOrNull() ?: return
         val target = latestTime(message, row.sent_at)
         val at = times.next()
+        attachmentQueries.dropText(message)
+        if (long != null) addFile(message, attachmentQueries.of(message).executeAsList().size, long)
         messageQueries.setText(text, details.copy(quote = row.details.quote), at, message)
         messageQueries.addRevision(message, at)
         say(row.chat, Change.Edit(message, target), at)
@@ -223,6 +300,12 @@ class Chatting(private val store: Store, private val clock: Clock, private val t
         const val MOST_MARKS = 100
     }
 }
+
+/** A file to be sent. It lies encrypted on this phone already, and goes to Signal just like that. */
+class NewFile(
+    val kept: MediaFiles.Kept, val kind: AttachmentKind, val contentType: String, val name: String? = null,
+    val width: Long? = null, val height: Long? = null, val duration: Long? = null,
+)
 
 /** Everyone in a chat but us; empty for the notes to ourselves. */
 fun SottoDb.others(chat: Long): List<Long> {

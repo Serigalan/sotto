@@ -62,6 +62,9 @@ internal class Bundles(val identity: IdentityKey, val devices: List<PreKeyBundle
 
 internal class KeyCounts(val plain: Int, val quantum: Int)
 
+/** Where Signal takes a file: under which name on which server, and what has to be said along with it. */
+internal class UploadPlace(val cdn: Int, val key: String, val url: String, val headers: Map<String, String>)
+
 /** A profile, already decrypted. */
 internal class Told(val given: String, val family: String, val about: String, val identity: IdentityKey) {
     val name: String get() = listOf(given, family).filter { it.isNotBlank() }.joinToString(" ")
@@ -91,6 +94,9 @@ internal interface Service {
 
     /** What someone tells about themselves, readable with their profile key. */
     suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told>
+
+    /** Where a file of [size] bytes may be uploaded to. */
+    suspend fun uploadPlace(size: Long): Reply<UploadPlace>
 
     /** Any request to the chat server, as the account or, not [asOurselves], as nobody in particular. */
     suspend fun ask(method: String, path: String, json: String? = null, asOurselves: Boolean = true, headers: Map<String, String> = emptyMap(), timeout: Int = 30_000): Reply<Raw>

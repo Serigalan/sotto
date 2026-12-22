@@ -140,6 +140,10 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         messages.addRevision(target.id, said.sentAt)
         if (said.sentAt < latest) return
         val new = db.detailsOf(content.draft)
+        db.attachmentQueries.dropText(target.id)
+        val place = db.attachmentQueries.of(target.id).executeAsList().size
+        db.addFiles(target.id, content.draft.copy(files = content.draft.files.filter { it.contentType == LONG_TEXT }), from = place)
+        for (file in db.attachmentQueries.of(target.id).executeAsList()) if (file.content_type == LONG_TEXT) todo(Work.LoadFile(file.id))
         messages.setText(content.draft.text, new.copy(quote = target.details.quote), said.sentAt, target.id)
     }
 
@@ -212,17 +216,15 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         db.todo(work, now, once = once)
         after.work = true
     }
-
-    companion object {
-        /** Larger files are loaded when they are tapped. */
-        const val LOAD_AT_ONCE = 10L * 1024 * 1024
-    }
 }
 
+/** Larger files are loaded when they are tapped. */
+const val LOAD_AT_ONCE = 10L * 1024 * 1024
+
 /** Keeps what is known of the files of a message; they are loaded later. */
-internal fun SottoDb.addFiles(message: Long, draft: Draft, state: AttachmentState = AttachmentState.OFFERED) = draft.files.forEachIndexed { i, file ->
+internal fun SottoDb.addFiles(message: Long, draft: Draft, state: AttachmentState = AttachmentState.OFFERED, from: Int = 0) = draft.files.forEachIndexed { i, file ->
     attachmentQueries.add(
-        message, i.toLong(), file.kind, file.contentType, file.name, file.size, file.width, file.height, file.duration,
+        message, (from + i).toLong(), file.kind, file.contentType, file.name, file.size, file.width, file.height, file.duration,
         file.remote.array, state, null, null, file.hash?.array,
     )
 }

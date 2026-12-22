@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="loading">Loading…</string>
+    <string name="no_longer_there">No longer available</string>
+    <string name="voice_note_gone">Voice note, no longer available</string>
+    <string name="play">Play</string>
+    <string name="stop">Stop</string>
+    <string name="speed">Speed %1$s, tap to change</string>
+    <string name="of_length">%1$s/%2$s</string>
+    <string name="view_photo">View photo</string>
+    <string name="viewed">Viewed</string>
+    <string name="view_once_video">View-once video. Open it in Signal.</string>
+    <string name="add_to_contacts">Add to contacts</string>
+    <string name="poll_one">Poll · Select one</string>
+    <string name="poll_several">Poll · Select one or more</string>
+    <string name="poll_final">Poll · Final results</string>
+    <string name="poll_votes">View votes</string>
+    <string name="poll_results">View results</string>
+    <string name="show_on_map">Show on map</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="page_not_loaded">The page could not be loaded.</string>
+    <string name="open_elsewhere">Open with another app</string>
+    <string name="poll_details">Poll details</string>
+    <string name="poll_result">Poll results</string>
+    <string name="poll_no_votes">No votes</string>
+    <string name="poll_leads">%1$s · most votes</string>
+    <string name="poll_end">End poll</string>
+    <string name="poll_new">Create poll</string>
+    <string name="poll_question">Question</string>
+    <string name="poll_option">Option %1$d</string>
+    <string name="poll_multiple">Multiple answers</string>
+    <string name="ask_end_poll">End poll?</string>
+    <string name="end">End</string>
+    <string name="choose_photo">Choose photo</string>
+    <string name="choose_file">Choose file</string>
+    <string name="send_place">Send location</string>
+    <string name="send_photo">Send photo</string>
+    <string name="send_once">View once</string>
+    <string name="forward">Forward</string>
+    <string name="next">Next</string>
+    <string name="forward_to">Forward to</string>
+    <string name="forwarded">Forwarded</string>
+    <string name="place_searching">Finding your location…</string>
+    <string name="place_searching_for">%1$d s. It is quicker under the open sky.</string>
+    <string name="place_found">Location found</string>
+    <string name="place_accuracy">Accurate to about %1$d m</string>
+    <string name="place_refining">Getting more accurate…</string>
+    <string name="place_what_is_sent">A link to the place on OpenStreetMap is sent.</string>
+    <string name="place_again">Search again</string>
+    <string name="place_off">Location is turned off on this phone.</string>
+    <string name="place_settings">Open settings</string>
+    <string name="place_denied">Sotto may not use your location.</string>
+    <string name="place_not_found">No location found. Try again under the open sky.</string>
+    <string name="recording">Recording %1$s</string>
+    <string name="record">Record a voice note</string>
+    <string name="discard">Discard</string>
+    <plurals name="poll_count">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="forward_picked">
+        <item quantity="one">%1$d message selected</item>
+        <item quantity="other">%1$d messages selected</item>
+    </plurals>
+    <plurals name="forward_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <plurals name="forward_skipped">
+        <item quantity="one">Forwarded. %1$d file was not downloaded and stayed behind.</item>
+        <item quantity="other">Forwarded. %1$d files were not downloaded and stayed behind.</item>
+    </plurals>
+    <string name="file_saved">Saved to Download</string>
+    <string name="file_not_saved">Could not save the file</string>
+    <string name="view_once_hint">Viewed once: it is deleted when you go back</string>
+    <string name="file_too_large">The file is too large for Signal</string>
+    <string name="no_microphone">The microphone cannot be used</string>
+    <string name="cannot_read">This file cannot be read</string>
+    <string name="no_picker">This phone cannot choose files</string>
+    <string name="no_map">There is no app here that shows a map</string>
+    <string name="no_phone_book">There is no phone book here</string>
+</resources>

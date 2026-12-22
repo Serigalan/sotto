@@ -6,6 +6,7 @@ import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.Linking
+import com.serigalan.sotto.core.MediaFiles
 import com.serigalan.sotto.core.Opener
 import com.serigalan.sotto.core.Outcome
 import com.serigalan.sotto.core.Post
@@ -34,7 +35,7 @@ import org.signal.libsignal.net.UnauthenticatedChatConnection
  *
  * @param folder for files that are only needed for a while.
  */
-class Signal(private val store: Store, clock: Clock, power: Power, version: String, folder: File) {
+class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: Power, version: String, folder: File) {
     private val network by lazy { Network(Network.Environment.PRODUCTION, Servers.userAgent(version), emptyMap(), Network.BuildVariant.PRODUCTION) }
     private val dialer = object : Dialer {
         override suspend fun asOurselves(listener: ChatConnectionListener): AuthenticatedChatConnection {
@@ -58,7 +59,9 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
     private val profiles = Profiles(service, store, clock)
     private val storage = AccountStorage(service, http, store, clock)
     private val groups = GroupServer(service, http, store, clock)
-    private val old = History(service, Files(http), store, clock, folder)
+    private val files = Files(http)
+    private val old = History(service, files, store, clock, folder)
+    private val loader = Loader(service, files, media, store, clock, folder)
 
     val line: StateFlow<Line> get() = connection.line
 
@@ -68,7 +71,7 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
     val history: StateFlow<HistoryStep?> get() = old.step
     val opener: Opener = EnvelopeOpener(clock, CertificateValidator(Servers.senderRoots))
     val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock)
-    val uploads = Uploads { null }
+    val uploads: Uploads get() = loader
     val linking: Linking = Provisioning(
         connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },
         ask = ::register, store = store, clock = clock,
@@ -112,6 +115,7 @@ class Signal(private val store: Store, clock: Clock, power: Power, version: Stri
         Work.ReadStorage -> outcome(storage.read()).also { profiles.refresh() }
         is Work.ReadGroup -> outcome(groups.read(work.group, work.by))
         Work.ReadHistory -> old.run()
+        is Work.LoadFile -> outcome(loader.load(work.attachment))
         else -> Outcome.Done
     }
 

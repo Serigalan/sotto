@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.pages
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +26,8 @@ import com.serigalan.sotto.ui.ChatScreen
 import com.serigalan.sotto.ui.ChatUi
 import com.serigalan.sotto.ui.ComposerState
 import com.serigalan.sotto.ui.Entry
+import com.serigalan.sotto.ui.Foot
+import com.serigalan.sotto.ui.Place
 import com.serigalan.sotto.ui.R
 import com.serigalan.sotto.words.Answers
 import com.serigalan.sotto.words.Names
@@ -67,12 +72,17 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         }
     }
 
-    private val ui = combine(
+    private val media = ChatMedia(parts, chat, scope)
+    private val said = combine(
         view.flatMapLatest { (count, firstNew) ->
             parts.live(Table.CHAT, Table.MESSAGE, Table.PERSON, Table.GRP, Table.MEMBER, Table.REACTION, Table.ATTACHMENT) { conversation(chat, count, firstNew, it) }
         },
         writers, parts.choices,
-    ) { ui, writers, choices -> ui?.copy(subtitle = writers ?: ui.subtitle, large = choices.large, enterSends = choices.enterSends) }.held()
+    ) { ui, writers, choices -> ui?.copy(subtitle = writers ?: ui.subtitle, large = choices.large, enterSends = choices.enterSends) }
+
+    private val ui = combine(said, media.playing, media.recording) { ui, playing, recording ->
+        ui?.copy(playing = playing, foot = if (recording != null) Foot.Recording(recording) else ui.foot, canAttach = true)
+    }.held()
 
     init {
         // Kept while it is written, so that it is not lost when the app ends.
@@ -90,7 +100,7 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         parts.store.read { chatQueries.byId(chat).executeAsOneOrNull()?.draft }?.let { composer.set(it) }
         lookAtNew()
         if (at != null) goTo(at).join()
-        ui.filterNotNull().first()
+        media.prepare(ui.filterNotNull().first().entries)
     }
 
     /** Goes to the first unread message, if there is one, and draws the line above it. */
@@ -112,6 +122,7 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
 
     override fun close() {
         if (composer.text.isNotBlank()) keepDraft()
+        media.close()
         super.close()
     }
 
@@ -159,6 +170,9 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         }
     }
 
+    /** Set while the page is shown, since only an activity can ask. */
+    private var askForMicrophone: () -> Unit = {}
+
     private val on = object : ChatActions() {
         override fun back() {
             nav.back()
@@ -167,8 +181,28 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         override fun details() = nav.open(ChatDetailsPage(parts, chat))
         override fun message(message: Long) = nav.open(MessagePage(parts, this@ChatPage, message))
         override fun reactions(message: Long) = nav.open(ReactionsPage(parts, message))
-        override fun send() = this@ChatPage.send()
         override fun older() = view.update { if (it.count > MOST) it else it.copy(count = it.count + MORE) }
+        override fun attach() = nav.open(AttachPage(parts, this@ChatPage, group = ui.value?.members?.isNotEmpty() == true))
+        override fun link(url: String) = media.link(url)
+        override fun load(file: Long) = media.load(file)
+        override fun photo(file: Long) = nav.open(PhotoPage(parts, file))
+        override fun file(file: Long) = media.open(file)
+        override fun once(message: Long) = media.once(message)
+        override fun play(file: Long) = media.play(file)
+        override fun speed() = parts.player.faster()
+        override fun vote(message: Long, option: Int) = media.vote(message, option)
+        override fun votes(message: Long) = nav.open(VotesPage(parts, message))
+        override fun write(message: Long, card: Int) = media.write(message, card)
+        override fun keep(message: Long, card: Int) = media.keep(message, card)
+        override fun place(place: Place) = media.show(place)
+        override fun record() = if (media.mayRecord) media.record() else askForMicrophone()
+        override fun discard() = media.discard()
+
+        override fun send() {
+            if (media.recording.value == null) return this@ChatPage.send()
+            media.sendRecording((composer.about as? ComposerState.About.Answer)?.message)
+            composer.about = null
+        }
 
         override fun notAbout() {
             if (composer.about is ComposerState.About.Edit) composer.set("")
@@ -201,6 +235,8 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
     override fun Show() {
         val now by ui.collectAsStateWithLifecycle()
         val shown: ChatUi = now ?: return
+        val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) media.record() }
+        askForMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         ChatScreen(shown, place, composer, on)
         val seen = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
         DisposableEffect(seen) {
@@ -215,6 +251,7 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
             if (!looking) lookAtNew()
             chatting.read(chat)
         }
+        LaunchedEffect(shown.entries) { media.loadShown(shown.entries) }
     }
 
     private companion object {

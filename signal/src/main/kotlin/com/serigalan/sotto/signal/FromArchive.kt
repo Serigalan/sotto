@@ -8,6 +8,7 @@ import com.serigalan.sotto.core.GroupMember
 import com.serigalan.sotto.core.GroupState
 import com.serigalan.sotto.core.KnownContact
 import com.serigalan.sotto.core.KnownGroup
+import com.serigalan.sotto.core.LONG_TEXT
 import com.serigalan.sotto.core.Named
 import com.serigalan.sotto.core.Past
 import com.serigalan.sotto.core.adopt
@@ -176,6 +177,9 @@ internal class FromArchive(private val db: SottoDb, private val now: Long) {
         item.standardMessage?.let { m ->
             val preview = m.linkPreview.firstOrNull { it.url.isNotEmpty() }
             val draft = draft(m.text).copy(files = m.attachments.mapNotNull(::file), link = preview?.let { LinkPreview(it.url, it.title?.ifEmpty { null }, it.description?.ifEmpty { null }) })
+            // The text itself is only the beginning of a long one.
+            val long = m.longText?.let { file(MessageAttachment(pointer = it.copy(contentType = LONG_TEXT))) }
+            if (long != null) return Say(draft.copy(files = draft.files + long), m.quote?.let(::quote), m.reactions)
             return if (draft.text.isEmpty() && draft.files.isEmpty()) null else Say(draft, m.quote?.let(::quote), m.reactions)
         }
         item.viewOnceMessage?.let { return Say(Draft(files = listOfNotNull(it.attachment?.let(::file)), viewOnce = true), reactions = it.reactions, viewed = it.attachment == null) }

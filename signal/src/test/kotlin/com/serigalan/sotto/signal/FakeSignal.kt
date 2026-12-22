@@ -46,6 +46,9 @@ internal class FakeSignal(private val clock: Clock) {
 
     val accounts = HashMap<String, Account>()
 
+    /** Its file servers; they are only started where files are sent. */
+    val files by lazy { FakeFiles() }
+
     /** How many messages were handed over sealed and openly. */
     var sealed = 0
     var open = 0
@@ -155,6 +158,8 @@ internal class FakeSignal(private val clock: Clock) {
             val account = account(of) ?: return Reply.No(404)
             return if (key.serialize().contentEquals(account.profileKey)) Reply.Ok(Told(account.name, "", "", account.identity.publicKey)) else Reply.No(404)
         }
+
+        override suspend fun uploadPlace(size: Long): Reply<UploadPlace> = Reply.Ok(files.place())
 
         override suspend fun ownDevices(): Reply<List<Int>> = Reply.Ok(own.devices.keys.filter { it != number })
         override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> = Reply.No(404)

@@ -8,10 +8,12 @@ import com.serigalan.sotto.core.CallSignals
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Engine
 import com.serigalan.sotto.core.GroupRef
+import com.serigalan.sotto.core.MediaFiles
 import com.serigalan.sotto.core.Notices
 import com.serigalan.sotto.core.Outcome
 import com.serigalan.sotto.core.Power
 import com.serigalan.sotto.core.Sender
+import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.chatOf
 import com.serigalan.sotto.core.chatWith
 import com.serigalan.sotto.core.learnProfileKey
@@ -24,6 +26,7 @@ import com.serigalan.sotto.model.Standing
 import com.serigalan.sotto.store.Message
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
+import java.io.File
 import java.util.Properties
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
+import okhttp3.OkHttpClient
 import org.signal.libsignal.protocol.IdentityKeyPair
 
 /** A whole Sotto without Android: database, core and encryption, connected to a [FakeSignal]. */
@@ -59,9 +63,15 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
         override suspend fun <T> awake(block: suspend () -> T): T = block()
         override suspend fun sleep(millis: Long) = delay(millis)
     }
+    private val folder = java.nio.file.Files.createTempDirectory("phone").toFile()
+    val media = MediaFiles(File(folder, "media"))
+    private val loader = Loader(service, Files(Http("test", OkHttpClient())) { server.files.address }, media, store, clock, File(folder, "work"))
     val engine = Engine(
-        store, EnvelopeOpener(clock, server.validator), PostOffice(service, store, Certificate(service, store, clock), clock),
-        { null }, clock, power, MutableStateFlow(true), notices, { Outcome.Done },
+        store, media, EnvelopeOpener(clock, server.validator), PostOffice(service, store, Certificate(service, store, clock), clock),
+        loader, clock, power, MutableStateFlow(true), notices, elsewhere = { work ->
+            if (work is Work.LoadFile) loader.load(work.attachment)
+            Outcome.Done
+        },
     )
     private val identityKeys = identity
 

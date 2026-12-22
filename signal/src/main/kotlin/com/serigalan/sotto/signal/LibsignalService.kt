@@ -176,6 +176,16 @@ internal class LibsignalService(private val connection: Connection, private val 
         return AuthProfilesService(chat).getProfile(of, key, null, pictures).await().profile(::told)
     }
 
+    override suspend fun uploadPlace(size: Long): Reply<UploadPlace> {
+        val chat = connection.ours ?: return Reply.Later()
+        return when (val result = AuthMessagesService(chat).getUploadForm(size).await()) {
+            is RequestResult.Success -> result.result.run { Reply.Ok(UploadPlace(cdn, key, signedUploadUrl.toString(), headers)) }
+            is RequestResult.RetryableNetworkError -> Reply.Later(result.retryAfter?.toMillis())
+            is RequestResult.ApplicationError -> Reply.No(0, result.cause.javaClass.simpleName)
+            is RequestResult.NonSuccess -> Reply.No(413, "too large")
+        }
+    }
+
     /** A profile nobody can read is as good as none. */
     private fun RequestResult<FetchedProfile?, *>.profile(change: (FetchedProfile?) -> Told?): Reply<Told> = when (this) {
         is RequestResult.Success -> change(result)?.let { Reply.Ok(it) } ?: Reply.No(404)

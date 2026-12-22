@@ -41,6 +41,23 @@ SELECT * FROM attachment WHERE message = :message ORDER BY place;
 allIn:
 SELECT * FROM attachment WHERE message IN :messages ORDER BY message, place;
 
+-- The photos of a chat that are here, in the order in which they were sent.
+photosIn:
+SELECT a.id FROM attachment a JOIN message m ON m.id = a.message
+WHERE m.chat = :chat AND a.kind = 'PHOTO' AND a.state = 'HERE' AND m.viewed IS NULL ORDER BY m.sent_at, m.id, a.place;
+
+-- The voice note that follows in a chat.
+voiceAfter:
+SELECT a.id FROM attachment a JOIN message m ON m.id = a.message
+WHERE m.chat = :chat AND m.sent_at > :at AND a.kind = 'VOICE' AND a.state = 'HERE' ORDER BY m.sent_at LIMIT 1;
+
+offeredIn:
+SELECT a.id FROM attachment a JOIN message m ON m.id = a.message WHERE m.chat = :chat AND a.state = 'OFFERED' AND a.content_type = :type;
+
+-- A text too long for a message comes as a file; it is no file of its own to whoever reads it.
+dropText:
+DELETE FROM attachment WHERE message = :message AND content_type = 'text/x-signal-plain';
+
 setState:
 UPDATE attachment SET state = :state WHERE id = :id;
 

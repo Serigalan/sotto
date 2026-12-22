@@ -10,6 +10,7 @@ import com.serigalan.sotto.model.Details
 import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.model.MessageState
+import com.serigalan.sotto.model.Poll
 import com.serigalan.sotto.model.Role
 import com.serigalan.sotto.model.Standing
 import com.serigalan.sotto.store.SottoDb
@@ -63,6 +64,11 @@ class TestApp : App() {
         event(group, ada, now - 90_000_000, Event.Timer(604_800))
         say(group, grace, false, now - 86_400_000, "Ich bringe Kaffee mit")
         chatQueries.setTimer(604_800, 1, group)
+        messageQueries.add(
+            group, ada, false, now - 86_300_000, now, MessageKind.POLL, MessageState.RECEIVED, "Was lesen wir?",
+            Details(poll = Poll(listOf("Emma", "Middlemarch"), several = false)), false, 0, null, null,
+        )
+        messageQueries.vote(messageQueries.lastId().executeAsOne(), grace, 1, "1")
     }
 
     private fun SottoDb.say(chat: Long, author: Long, mine: Boolean, at: Long, text: String, state: MessageState = MessageState.RECEIVED, unread: Boolean = false) {

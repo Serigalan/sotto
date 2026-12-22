@@ -140,6 +140,9 @@ UPDATE message SET expires_at = :now + timer * 1000 WHERE id = :id AND timer > 0
 setText:
 UPDATE message SET body = :body, details = :details, edited_at = :edited_at WHERE id = :id;
 
+setBody:
+UPDATE message SET body = :body WHERE id = :id;
+
 setDetails:
 UPDATE message SET details = :details WHERE id = :id;
 

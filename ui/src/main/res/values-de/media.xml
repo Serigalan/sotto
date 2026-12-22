@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="loading">Wird geladen…</string>
+    <string name="no_longer_there">Nicht mehr verfügbar</string>
+    <string name="voice_note_gone">Sprachnachricht, nicht mehr verfügbar</string>
+    <string name="play">Abspielen</string>
+    <string name="stop">Anhalten</string>
+    <string name="speed">Tempo %1$s, tippen zum Ändern</string>
+    <string name="of_length">%1$s/%2$s</string>
+    <string name="view_photo">Foto ansehen</string>
+    <string name="viewed">Angesehen</string>
+    <string name="view_once_video">Einmal-Video. Öffne es in Signal.</string>
+    <string name="add_to_contacts">Ins Telefonbuch</string>
+    <string name="poll_one">Umfrage · Eine Option auswählen</string>
+    <string name="poll_several">Umfrage · Eine oder mehrere auswählen</string>
+    <string name="poll_final">Umfrage · Endergebnis</string>
+    <string name="poll_votes">Stimmen ansehen</string>
+    <string name="poll_results">Ergebnisse ansehen</string>
+    <string name="show_on_map">Auf Karte zeigen</string>
+    <string name="page_of">Seite %1$d von %2$d</string>
+    <string name="page_not_loaded">Die Seite konnte nicht geladen werden.</string>
+    <string name="open_elsewhere">Mit anderer App öffnen</string>
+    <string name="poll_details">Umfragedetails</string>
+    <string name="poll_result">Umfrageergebnisse</string>
+    <string name="poll_no_votes">Keine Stimmen</string>
+    <string name="poll_leads">%1$s · meiste Stimmen</string>
+    <string name="poll_end">Umfrage beenden</string>
+    <string name="poll_new">Umfrage erstellen</string>
+    <string name="poll_question">Frage</string>
+    <string name="poll_option">Option %1$d</string>
+    <string name="poll_multiple">Mehrfachauswahl</string>
+    <string name="ask_end_poll">Umfrage beenden?</string>
+    <string name="end">Beenden</string>
+    <string name="choose_photo">Foto auswählen</string>
+    <string name="choose_file">Datei auswählen</string>
+    <string name="send_place">Standort senden</string>
+    <string name="send_photo">Foto senden</string>
+    <string name="send_once">Nur einmal ansehen</string>
+    <string name="forward">Weiterleiten</string>
+    <string name="next">Weiter</string>
+    <string name="forward_to">Weiterleiten an</string>
+    <string name="forwarded">Weitergeleitet</string>
+    <string name="place_searching">Standort wird gesucht…</string>
+    <string name="place_searching_for">%1$d s. Unter freiem Himmel geht es schneller.</string>
+    <string name="place_found">Standort gefunden</string>
+    <string name="place_accuracy">Genau auf etwa %1$d m</string>
+    <string name="place_refining">Wird noch genauer…</string>
+    <string name="place_what_is_sent">Gesendet wird ein Link zum Ort auf OpenStreetMap.</string>
+    <string name="place_again">Erneut suchen</string>
+    <string name="place_off">Die Standortermittlung ist auf diesem Telefon ausgeschaltet.</string>
+    <string name="place_settings">Einstellungen öffnen</string>
+    <string name="place_denied">Sotto darf deinen Standort nicht verwenden.</string>
+    <string name="place_not_found">Kein Standort gefunden. Versuche es unter freiem Himmel noch einmal.</string>
+    <string name="recording">Aufnahme %1$s</string>
+    <string name="record">Sprachnachricht aufnehmen</string>
+    <string name="discard">Verwerfen</string>
+    <plurals name="poll_count">
+        <item quantity="one">%1$d Stimme</item>
+        <item quantity="other">%1$d Stimmen</item>
+    </plurals>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d Foto</item>
+        <item quantity="other">%1$d Fotos</item>
+    </plurals>
+    <plurals name="forward_picked">
+        <item quantity="one">%1$d Nachricht ausgewählt</item>
+        <item quantity="other">%1$d Nachrichten ausgewählt</item>
+    </plurals>
+    <plurals name="forward_count">
+        <item quantity="one">%1$d Nachricht</item>
+        <item quantity="other">%1$d Nachrichten</item>
+    </plurals>
+    <plurals name="forward_skipped">
+        <item quantity="one">Weitergeleitet. %1$d Datei war nicht geladen und blieb zurück.</item>
+        <item quantity="other">Weitergeleitet. %1$d Dateien waren nicht geladen und blieben zurück.</item>
+    </plurals>
+    <string name="file_saved">In „Download“ gespeichert</string>
+    <string name="file_not_saved">Die Datei konnte nicht gespeichert werden</string>
+    <string name="view_once_hint">Nur einmal ansehbar, wird danach gelöscht</string>
+    <string name="file_too_large">Die Datei ist zu groß für Signal</string>
+    <string name="no_microphone">Das Mikrofon lässt sich nicht verwenden</string>
+    <string name="cannot_read">Diese Datei kann nicht gelesen werden</string>
+    <string name="no_picker">Auf diesem Telefon lassen sich keine Dateien wählen</string>
+    <string name="no_map">Hier gibt es keine App, die eine Karte zeigt</string>
+    <string name="no_phone_book">Hier gibt es kein Telefonbuch</string>
+</resources>

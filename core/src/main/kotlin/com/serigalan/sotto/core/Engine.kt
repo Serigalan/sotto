@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 /** Everything that goes on in a linked device, put together. */
 class Engine(
     val store: Store,
+    val media: MediaFiles,
     opener: Opener,
     post: Post,
     uploads: Uploads,
@@ -23,7 +24,7 @@ class Engine(
     private val sending = Sending(store, post, uploads, clock, times)
     val jobs = Jobs(store, clock, power, online) { work, _ -> work(work) }
     val inbox = Inbox(store, opener, clock, notices, jobs::nudge)
-    val chatting = Chatting(store, clock, times, notices, jobs::nudge)
+    val chatting = Chatting(store, media, clock, times, notices, jobs::nudge)
     val typist = Typist(store, post, clock, times)
     private val expiry = Expiry(store, clock, power, notices)
 

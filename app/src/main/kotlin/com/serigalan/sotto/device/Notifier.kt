@@ -9,6 +9,7 @@ import com.serigalan.sotto.App
 import com.serigalan.sotto.MainActivity
 import com.serigalan.sotto.R
 import com.serigalan.sotto.core.CallSignals
+import com.serigalan.sotto.core.LONG_TEXT
 import com.serigalan.sotto.core.Notices
 import com.serigalan.sotto.core.Sender
 import com.serigalan.sotto.model.MessageKind
@@ -35,6 +36,8 @@ class Notifier(
     private val app: App, private val store: Store, private val words: Words, private val scope: CoroutineScope,
     /** How the user wants to be told. */
     private val chosen: (NotifyKind) -> NotifyUi,
+    /** Removes the files of messages that are gone. */
+    private val sweep: () -> Unit,
 ) : Notices {
     private val manager = app.getSystemService(NotificationManager::class.java)
     val alerts = Alerts(app)
@@ -86,7 +89,7 @@ class Notifier(
         val names = Names(this, words)
         val title = names.chat(row.person, row.title)
         val said = messageQueries.newest(chat, MOST).executeAsList().filter { it.unread }.reversed().map {
-            val file = attachmentQueries.of(it.id).executeAsList().firstOrNull()?.kind
+            val file = attachmentQueries.of(it.id).executeAsList().firstOrNull { it.content_type != LONG_TEXT }?.kind
             Said(if (it.kind == MessageKind.EVENT) title else names.of(it.author), it.author.toString(), words.summary(it.kind, it.body, it.details, file, it.viewed != null, names), it.sent_at)
         }
         return if (said.isEmpty()) null else News(title, if (row.grp != null) NotifyKind.GROUP_MESSAGES else NotifyKind.MESSAGES, said)
@@ -134,7 +137,7 @@ class Notifier(
 
     override fun calling(from: Sender, person: Long, signals: CallSignals, sentAt: Long, serverAt: Long) = Unit
     override fun groupCall(chat: Long, era: String?) = Unit
-    override fun filesGone() = Unit
+    override fun filesGone() = sweep()
 
     private companion object {
         const val TAG = "chat"

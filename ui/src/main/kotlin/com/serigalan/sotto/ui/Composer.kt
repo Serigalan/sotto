@@ -118,10 +118,23 @@ internal fun Composer(state: ComposerState, ui: ChatUi, on: ChatActions) {
             else Spacer(Modifier.width(10.dp))
             WritingField(state, ui, focus, on, Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 14.dp))
             val written = state.text.isNotBlank()
-            GlyphButton(
-                if (edits) Glyphs.Check else Glyphs.Send, stringResource(if (edits) R.string.save else R.string.send), on::send,
-                Modifier.padding(vertical = 6.dp), enabled = written,
-            )
+            val right = Modifier.padding(vertical = 6.dp)
+            if (ui.canAttach && !edits && !written) GlyphButton(Glyphs.Mic, stringResource(R.string.record), on::record, right)
+            else GlyphButton(if (edits) Glyphs.Check else Glyphs.Send, stringResource(if (edits) R.string.save else R.string.send), on::send, right, enabled = written)
+        }
+        Rule()
+    }
+}
+
+/** In place of the line to write in while a voice note is recorded: how long it is, and what becomes of it. */
+@Composable
+internal fun RecordingFoot(foot: Foot.Recording, on: ChatActions) {
+    Column(Modifier.fillMaxWidth().background(Paper)) {
+        Rule()
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextMMD(stringResource(R.string.recording, foot.length), Modifier.weight(1f), style = KitType.Body)
+            GlyphButton(Glyphs.Close, stringResource(R.string.discard), on::discard)
+            GlyphButton(Glyphs.Send, stringResource(R.string.send), on::send)
         }
         Rule()
     }

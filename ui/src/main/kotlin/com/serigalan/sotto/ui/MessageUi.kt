@@ -27,7 +27,16 @@ data class MessageUi(
     /** Named in groups. */
     val author: String? = null,
     val quote: QuoteUi? = null,
+    val photos: List<PhotoUi> = emptyList(),
+    val once: OnceUi? = null,
+    val voice: VoiceUi? = null,
+    val files: List<FileUi> = emptyList(),
+    val poll: PollUi? = null,
+    val cards: List<CardUi> = emptyList(),
     val text: TextUi? = null,
+    val link: PreviewUi? = null,
+    /** The place the text links to. */
+    val place: Place? = null,
     /** In place of what Sotto cannot show. */
     val note: String? = null,
     /** The emoji others and we reacted with; each once, with its count from two on. */
@@ -69,6 +78,10 @@ sealed interface Foot {
     /** The line to write in. */
     data object Write : Foot
 
+    /** A voice note is being recorded. */
+    @Immutable
+    data class Recording(val length: String) : Foot
+
     /** Nobody can write here now. */
     @Immutable
     data class Closed(val why: String) : Foot
@@ -95,6 +108,7 @@ data class ChatUi(
     val enterSends: Boolean = false,
     val canCall: Boolean = false,
     val canAttach: Boolean = false,
+    val playing: PlayingUi? = null,
     /** Who can be mentioned: the other members of a group. */
     val members: List<PersonUi> = emptyList(),
 )

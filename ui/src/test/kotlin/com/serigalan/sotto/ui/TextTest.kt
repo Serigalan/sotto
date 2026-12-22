@@ -17,6 +17,19 @@ class TextTest {
         assertEquals(emptyList<String>(), links("Kein Link: example, https://, ada@example.org"))
     }
 
+    @Test fun placesAreFoundInTheLinksOfMaps() {
+        val berlin = Place(52.52, 13.405)
+        for (link in listOf(
+            "Hier: https://www.openstreetmap.org/?mlat=52.52&mlon=13.405#map=17/52.52/13.405", "https://www.openstreetmap.org/#map=12/52.52/13.405",
+            "https://maps.google.com/maps?q=52.52%2C13.405", "https://www.google.de/maps/@52.52,13.405,15z", "https://maps.apple.com/?ll=52.52,13.405", "geo:52.52,13.405", "geo:0,0?q=52.52,13.405",
+        )) assertEquals(link, berlin, findPlace(link))
+        assertNull(findPlace("Um 52.52 Uhr in 13.405"))
+        assertNull(findPlace("geo:152.0,13.0"))
+        // What we send can be read again.
+        assertEquals(berlin, findPlace(berlin.link()))
+        assertEquals("geo:52.520000,13.405000?q=52.520000,13.405000", berlin.geo())
+    }
+
     private fun spoilers(text: String, vararg spans: Span) = spoilersOf(TextUi(text, spans.toList())).map { text.substring(it) }
 
     @Test fun spoilersAreJoinedAndTakeTheirFullStopAlong() {

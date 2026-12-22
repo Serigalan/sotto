@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import com.serigalan.kompakt.kit.LocalOverlays
 import com.serigalan.kompakt.kit.PageKeys
 import com.serigalan.kompakt.kit.VolumeKeys
 import com.serigalan.sotto.device.app
+import com.serigalan.sotto.ui.LocalPictures
 import com.serigalan.sotto.ui.LostScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -51,7 +53,7 @@ class MainActivity : ComponentActivity() {
         when (val opening = app.opening.collectAsStateWithLifecycle().value) {
             App.Opening.Under -> Unit
             App.Opening.Failed -> LostScreen(app::startOver)
-            is App.Opening.Done -> Pages(opening.parts.nav)
+            is App.Opening.Done -> CompositionLocalProvider(LocalPictures provides opening.parts.pictures) { Pages(opening.parts.nav) }
         }
     }
 

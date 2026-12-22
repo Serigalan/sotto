@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.serigalan.kompakt.kit.VolumeKeys
 import org.junit.Test
 
@@ -67,6 +77,65 @@ class GalleryTest : ScreenTest() {
         val request = Foot.Question("Clara Schumann möchte dir schreiben", "Bis du annimmst, sieht die Person weder dein Profil noch, dass du ihre Nachrichten gelesen hast.", listOf(AnswerUi("block", "Blockieren"), AnswerUi("delete", "Löschen"), AnswerUi("accept", "Annehmen")))
         shot("17-chat-request") { ChatScreen(ChatUi("Clara Schumann", entries = listOf(Entry.Message(message(1, "Hallo, hier ist Clara vom Chor")), Entry.Day("Heute")), foot = request), ChatPlace(), ComposerState(), ChatActions()) }
         shot("18-chat-closed") { ChatScreen(group.copy(foot = Foot.Closed("Du kannst keine Nachrichten an diese Gruppe senden, da du kein Gruppenmitglied mehr bist.")), ChatPlace(), ComposerState(), ChatActions()) }
+    }
+
+    /** A made-up photo: a lake with hills. */
+    private val picture = Bitmap.createBitmap(480, 360, Bitmap.Config.ARGB_8888).also { bitmap ->
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (y in 0 until 360) canvas.drawLine(0f, y.toFloat(), 480f, y.toFloat(), paint.apply { val g = 235 - y / 3; color = android.graphics.Color.rgb(g, g, g) })
+        paint.color = android.graphics.Color.DKGRAY
+        canvas.drawCircle(120f, 260f, 110f, paint)
+        paint.color = android.graphics.Color.GRAY
+        canvas.drawCircle(330f, 290f, 140f, paint)
+        paint.color = android.graphics.Color.LTGRAY
+        canvas.drawRect(0f, 270f, 480f, 360f, paint)
+    }.asImageBitmap()
+    private val pictures = object : Pictures {
+        @Composable override fun of(file: Long, width: Int): State<ImageBitmap?> = remember { mutableStateOf(picture) }
+    }
+
+    private fun chat(name: String, vararg messages: MessageUi, playing: PlayingUi? = null) = shot(name) {
+        CompositionLocalProvider(LocalPictures provides pictures) {
+            ChatScreen(ChatUi("Lesekreis", null, messages.reversed().map { Entry.Message(it) }, canAttach = true, playing = playing), ChatPlace(), ComposerState(), ChatActions())
+        }
+    }
+
+    private fun with(id: Long, mine: Boolean = false) = MessageUi(id, mine, time = "09:12", sent = if (mine) SentUi.READ else null)
+    private val photo = PhotoUi(1, 480, 360, Presence.HERE, "1,2 MB")
+
+    @Test fun media() {
+        chat("70-photo", with(1).copy(photos = listOf(photo), text = TextUi("Am See")), with(2, mine = true).copy(photos = listOf(photo, photo.copy(id = 2), photo.copy(id = 3, presence = Presence.OFFERED), photo.copy(id = 4, presence = Presence.GONE))))
+        val voice = VoiceUi(5, "2:05", Presence.HERE)
+        chat("71-voice", with(1).copy(voice = voice), with(2).copy(voice = VoiceUi(6, "0:14", Presence.LOADING)), with(3, mine = true).copy(voice = VoiceUi(7, "0:07", Presence.HERE)), playing = PlayingUi(5, "0:50", "2:05", 0.4f, "1,5×"))
+        chat(
+            "72-files", with(1).copy(files = listOf(FileUi(8, "Fahrplan 2027.pdf", "PDF · 1,2 MB", Presence.HERE))),
+            with(2).copy(files = listOf(FileUi(9, "Konzertmitschnitt vom 12. Dezember.mp3", "MP3 · 48 MB", Presence.OFFERED))), with(3).copy(once = OnceUi.PHOTO), with(4).copy(once = OnceUi.VIEWED),
+        )
+        val poll = PollUi("Was lesen wir?", listOf(PollUi.Option("Emma", 4, true), PollUi.Option("Middlemarch", 1, false), PollUi.Option("Etwas ganz anderes, das niemand kennt", 0, false)), several = false, ended = false, votes = 5)
+        chat("73-poll", with(1).copy(poll = poll))
+        chat("74-poll-ended", with(1, mine = true).copy(poll = poll.copy(several = true, ended = true)))
+        chat("75-card", with(1).copy(cards = listOf(CardUi("Clara Schumann", listOf("+49 151 5550102"), known = true))))
+        chat("76-link", with(1).copy(text = TextUi("Lies mal https://example.org/kompakt"), link = PreviewUi("https://example.org/kompakt", "Ein Telefon, das Ruhe gibt", "Drei Monate mit dem Mudita Kompakt: was fehlt, was bleibt und was besser geworden ist.", "example.org")), with(2).copy(text = TextUi("Hier: https://www.openstreetmap.org/?mlat=52.5&mlon=13.4"), place = Place(52.5, 13.4)))
+        shot("77-recording") { ChatScreen(group.copy(foot = Foot.Recording("0:07")), ChatPlace(), ComposerState(), ChatActions()) }
+        shot("78-photo") { CompositionLocalProvider(LocalPictures provides pictures) { PhotoScreen(photo, "Ada Lovelace", "21. Dez., 09:14", {}, {}, {}) } }
+        shot("79-file") { FileMenuScreen("Fahrplan 2027.pdf", "PDF · 1,2 MB", true, {}, {}, {}) }
+    }
+
+    @Test fun attaching() {
+        shot("80-attach") { AttachScreen(true, {}, {}, {}, {}, {}) }
+        shot("81-send-photo") { SendPhotosScreen(picture, 1, {}, { _, _ -> }) }
+        shot("81-send-photos") { SendPhotosScreen(picture, 3, {}, { _, _ -> }) }
+        shot("82-new-poll") { NewPollScreen({}, { _, _, _ -> }) }
+        val votes = VotesUi("Was lesen wir?", false, listOf(VotesUi.Option("Emma", listOf("Ada Lovelace", "Du"), true), VotesUi.Option("Middlemarch", emptyList(), false)), canEnd = true)
+        shot("83-votes") { VotesScreen(votes, {}, {}, {}) }
+        shot("84-voters") { VotersScreen(votes.options[0], {}) }
+        val messages = (1..9L).map { PickUi(it, if (it % 2 == 0L) "Ja $it" else "Bleibt es beim Spaziergang morgen früh um zehn?", "Ada · 09:1$it") }
+        shot("85-forward") { ForwardScreen(messages, setOf(7), 6, {}, { _, _ -> }, {}) }
+        shot("86-forward-to") { ForwardToScreen(listOf("Ada Lovelace", "Lesekreis", "Notiz an mich", "Clara Schumann", "Familie", "Felix Klein", "Emmy Noether").mapIndexed { i, n -> PickUi(i.toLong(), n, null) }, setOf(1), 2, "", {}, {}, { _, _ -> }, {}) }
+        shot("87-place") { PlaceScreen(PlaceUi.Found(Place(52.5, 13.4), 12, true), {}, {}, {}, {}) }
+        shot("88-place-searching") { PlaceScreen(PlaceUi.Searching(15), {}, {}, {}, {}) }
+        shot("89-place-off") { PlaceScreen(PlaceUi.Off, {}, {}, {}, {}) }
     }
 
     @Test fun messages() {

@@ -7,6 +7,7 @@ import com.serigalan.sotto.core.Engine
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Key
 import com.serigalan.sotto.core.Line
+import com.serigalan.sotto.core.MediaFiles
 import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.isLinked
@@ -16,6 +17,11 @@ import com.serigalan.sotto.device.ConnectionService
 import com.serigalan.sotto.device.Happened
 import com.serigalan.sotto.device.Networks
 import com.serigalan.sotto.device.Notifier
+import com.serigalan.sotto.device.Outside
+import com.serigalan.sotto.device.PictureShelf
+import com.serigalan.sotto.device.PlaceFinder
+import com.serigalan.sotto.device.VoicePlayer
+import com.serigalan.sotto.device.VoiceRecorder
 import com.serigalan.sotto.signal.Signal
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
@@ -23,6 +29,7 @@ import com.serigalan.sotto.store.Table
 import com.serigalan.sotto.words.ChatLines
 import com.serigalan.sotto.words.Words
 import com.serigalan.sotto.words.chatLines
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import java.io.File
 import kotlinx.coroutines.Job
@@ -41,6 +48,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The app put together, once the database is open. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,10 +58,18 @@ class Parts(val app: App, val store: Store) {
 
     /** What the user chose; there from the first moment on. */
     val choices: StateFlow<Choices> = store.live(Table.SETTING) { Choices.of(this) }.stateIn(scope, SharingStarted.Eagerly, Choices.of(store.db))
-    val notifier = Notifier(app, store, words, scope) { choices.value.alert(it) }
-    val signal = Signal(store, app.clock, app.power, BuildConfig.VERSION_NAME, File(app.cacheDir, "signal"))
+    val notifier = Notifier(app, store, words, scope, { choices.value.alert(it) }) { scope.launch { sweep() } }
+
+    /** The files of messages, encrypted one by one. */
+    val media = MediaFiles(File(app.filesDir, "media"))
+    val signal = Signal(store, media, app.clock, app.power, BuildConfig.VERSION_NAME, File(app.cacheDir, "signal"))
     private val online = signal.line.map { it == Line.ONLINE }.stateIn(scope, SharingStarted.Eagerly, false)
-    val engine = Engine(store, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier, signal::work)
+    val engine = Engine(store, media, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier, signal::work)
+    val pictures = PictureShelf(store, media)
+    val outside = Outside(app, media)
+    val player = VoicePlayer(app, scope)
+    val recorder = VoiceRecorder(app)
+    val places = PlaceFinder(app)
     val nav = Nav(this)
 
     private val days = flow {
@@ -93,6 +109,10 @@ class Parts(val app: App, val store: Store) {
             if (online) signal.networkChanged()
         }.watch()
         scope.launch { noteLine() }
+        scope.launch(Dispatchers.IO) {
+            outside.forgetShared()
+            sweep()
+        }
         if (linked && !lost) start()
     }
 
@@ -141,6 +161,12 @@ class Parts(val app: App, val store: Store) {
             }
             app.power.sleep(if (due > 0) due else OFTEN)
         }
+    }
+
+    /** Removes the files of messages that are gone. */
+    suspend fun sweep() {
+        val known = store.read { attachmentQueries.files().executeAsList().filterNotNullTo(HashSet()) }
+        withContext(Dispatchers.IO) { media.sweep(known, app.clock.now()) }
     }
 
     private suspend fun noteLine() {

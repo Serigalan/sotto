@@ -17,11 +17,7 @@ class Sending(private val store: Store, private val post: Post, private val uplo
     private class Plan(val people: Map<Long, String>, val group: GroupRef?, val content: ChatContent, val sentAt: Long, val since: Long)
 
     suspend fun message(work: Work.Message): Outcome {
-        val files = store.read { attachmentQueries.of(work.message).executeAsList().filter { it.remote == null } }
-        for (file in files) {
-            val remote = uploads.upload(file.id) ?: return tooOld(work) ?: Outcome.Again()
-            store.write { attachmentQueries.setRemote(remote.array, file.id) }
-        }
+        if (!uploadFiles(work.message)) return tooOld(work) ?: Outcome.Again()
         val plan = store.read {
             val row = messageQueries.byId(work.message).executeAsOneOrNull() ?: return@read null
             val waiting = messageQueries.deliveries(row.id).executeAsList().filter { it.state == MessageState.WAITING }
@@ -44,6 +40,16 @@ class Sending(private val store: Store, private val post: Post, private val uplo
             } else Outcome.Again(waits.mapNotNull { it.wait }.maxOrNull())
         }
         return if (again == null) Outcome.Done else tooOld(work) ?: again
+    }
+
+    /** Sees to it that Signal has the files of a message, before the message names them. */
+    private suspend fun uploadFiles(message: Long): Boolean {
+        val files = store.read { attachmentQueries.of(message).executeAsList().filter { it.remote == null } }
+        for (file in files) {
+            val remote = uploads.upload(file.id) ?: return false
+            store.write { attachmentQueries.setRemote(remote.array, file.id) }
+        }
+        return true
     }
 
     /** After a day without getting through a message counts as not sent, and the user decides. */
@@ -75,6 +81,7 @@ class Sending(private val store: Store, private val post: Post, private val uplo
     }
 
     suspend fun say(work: Work.Say): Outcome {
+        if (work.change is Change.Edit && !uploadFiles(work.change.message)) return Outcome.Again()
         val plan = store.read {
             val content = contentOf(work.chat, work.change) ?: return@read null
             val left = work.left ?: others(work.chat)
