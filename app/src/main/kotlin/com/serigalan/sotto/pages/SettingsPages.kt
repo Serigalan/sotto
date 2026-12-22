@@ -25,6 +25,7 @@ import com.serigalan.sotto.core.Choice
 import com.serigalan.sotto.core.Key
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.get
+import com.serigalan.sotto.core.isMain
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.device.Happened
 import com.serigalan.sotto.device.Journal
@@ -61,6 +62,7 @@ class SettingsPage(parts: Parts) : Page(parts) {
         onNotifications = { nav.open(NotificationsPage(parts)) },
         onChats = { nav.open(ChatSettingsPage(parts)) },
         onLinks = { nav.open(CallLinksPage(parts)) },
+        onBackups = { nav.open(BackupsPage(parts)) },
         onAbout = { nav.open(AboutPage(parts)) },
     )
 }
@@ -87,7 +89,7 @@ private fun Line.words(words: Words): String = words.text(
 
 class AccountPage(parts: Parts) : Page(parts) {
     private val ui = combine(
-        parts.live(Table.SETTING) { this[Account.NUMBER] to (this[Account.DEVICE] == 1L) }, parts.signal.line,
+        parts.live(Table.SETTING) { this[Account.NUMBER] to isMain }, parts.signal.line,
     ) { (number, main), line -> AccountUi(number?.let(parts.words::number), main, line.words(parts.words)) }.held()
 
     override suspend fun ready() {
@@ -101,7 +103,7 @@ class AccountPage(parts: Parts) : Page(parts) {
         val question = parts.words.text(R.string.ask_unlink)
         val label = parts.words.text(R.string.unlink)
         val text = parts.words.text(R.string.ask_unlink_text)
-        AccountScreen(now ?: return, { nav.back() }, { nav.open(ConnectionPage(parts)) }) {
+        AccountScreen(now ?: return, { nav.back() }, { nav.open(ConnectionPage(parts)) }, { nav.open(DevicesPage(parts)) }, { nav.open(BecomeMainPage(parts)) }) {
             ask(question, label, text) { parts.app.scope.launch { parts.unlink() } }
         }
     }

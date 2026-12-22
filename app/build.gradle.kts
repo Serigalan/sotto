@@ -89,6 +89,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.sqldelight.android)
     implementation(libs.sqlcipher)
+    implementation(libs.zxing)
     coreLibraryDesugaring(libs.desugar)
 
     testImplementation(libs.junit)

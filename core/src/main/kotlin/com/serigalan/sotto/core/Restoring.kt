@@ -50,10 +50,10 @@ fun SottoDb.restore(past: Past, now: Long): Boolean {
     val q = messageQueries
     if (past.expiresAt != null && past.expiresAt <= now) return false
     val draft = past.draft
-    val here = q.named(past.author, past.sentAt).executeAsOneOrNull()
-    if (here?.chat == past.chat) {
+    val here = q.namedIn(past.chat, past.author, past.sentAt).executeAsOneOrNull()
+    if (here != null) {
         // Its files may be gone by now, and lie beside the history.
-        val files = attachmentQueries.of(here.id).executeAsList()
+        val files = attachmentQueries.of(here).executeAsList()
         draft.files.forEachIndexed { i, file -> files.find { it.place == i.toLong() && it.state != AttachmentState.HERE && it.size == file.size }?.let { attachmentQueries.setLocal(file.localKey?.array, file.hash?.array, it.id) } }
         return false
     }

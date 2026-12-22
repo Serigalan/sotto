@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="backups">Backups</string>
+    <string name="local_backups">Local backups</string>
+    <string name="cloud_backups">Cloud backups</string>
+    <string name="cloud_only_main">Only on the main device</string>
+    <string name="restore_backup">Restore a backup</string>
+    <string name="recovery_key">Recovery key</string>
+    <string name="recovery_key_text">With this key of 64 characters your backups can be restored. Keep it safe and do not share it with anyone. Without it nobody can open a backup, not even Signal.</string>
+    <string name="show_key">Show key</string>
+    <string name="no_recovery_key">Sotto does not know the recovery key of this account. Link Sotto with Signal again to make backups.</string>
+    <string name="backup">Backup</string>
+    <string name="backup_frequency">Frequency</string>
+    <string name="backup_daily">Daily</string>
+    <string name="backup_weekly">Weekly</string>
+    <string name="backup_by_hand">Only by hand</string>
+    <string name="backup_from">%1$s, from %2$s</string>
+    <string name="backup_soon">%1$s, soon</string>
+    <string name="backup_folder">Folder</string>
+    <string name="backup_keep">Keep</string>
+    <plurals name="backups_kept">
+        <item quantity="one">%1$d backup</item>
+        <item quantity="other">%1$d backups</item>
+    </plurals>
+    <string name="last_backup">Last backup</string>
+    <string name="backup_none_yet">None yet</string>
+    <string name="backup_size">%1$s · %2$s</string>
+    <string name="create_backup">Back up now</string>
+    <string name="writing_backup">Backing up…</string>
+    <string name="backup_no_folder">Folder not available</string>
+    <string name="backup_no_key">Key not known</string>
+    <string name="backup_offline">No connection to Signal</string>
+    <string name="backup_too_often">Signal takes none right now</string>
+    <string name="backup_too_large">Too large for Signal’s cloud</string>
+    <string name="backup_failed">Failed the last time</string>
+    <string name="ask_cloud_on">Key written down?</string>
+    <string name="ask_cloud_on_text">Messages are backed up without photos and files, and can only be read again with the key. A backup that is in the cloud already is replaced.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="ask_cloud_off">Delete the cloud backup?</string>
+    <string name="ask_cloud_off_text">It is deleted from Signal. Nothing changes on this phone.</string>
+    <string name="cloud_deleted">Cloud backup deleted</string>
+    <string name="no_folder_picker">No folder can be chosen on this phone</string>
+    <string name="restore">Restore</string>
+    <string name="from_folder">From a folder</string>
+    <string name="from_cloud">From Signal’s cloud</string>
+    <string name="choose_backup">Choose a backup</string>
+    <string name="no_backup_there">There is no backup in this folder. Choose “SignalBackups” or the folder it is in.</string>
+    <string name="no_backup_in_cloud">There is no backup in Signal’s cloud.</string>
+    <string name="enter_key_text">Enter the recovery key of this backup.</string>
+    <string name="key_length">%1$d of %2$d characters</string>
+    <string name="working">One moment…</string>
+    <string name="restore_wrong_key">This key does not open the backup.</string>
+    <string name="restore_other_account">This backup belongs to another Signal account.</string>
+    <string name="restore_damaged">The backup cannot be read.</string>
+    <string name="restore_too_new">The backup was made by a later version. Please update Sotto.</string>
+    <string name="restore_failed">The backup could not be restored.</string>
+    <string name="restore_loading">Loading the backup… %1$d %%</string>
+    <string name="restore_messages">Reading messages… %1$s</string>
+    <string name="restore_files">Photos and files: %1$d of %2$d</string>
+    <string name="restore_done">Restored: %1$s messages, %2$s files</string>
+    <string name="done">Done</string>
+</resources>

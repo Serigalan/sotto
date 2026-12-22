@@ -28,11 +28,11 @@ import kotlinx.coroutines.launch
 /** The first page while the phone is not linked. */
 class WelcomePage(parts: Parts) : Page(parts) {
     @Composable
-    override fun Show() = WelcomeScreen(signedOut = false) { nav.open(LinkPage(parts)) }
+    override fun Show() = WelcomeScreen(signedOut = false, { nav.open(LinkPage(parts)) }) { nav.open(LinkPage(parts, restore = true)) }
 }
 
-/** Links the phone with an account: shows a code that the main device scans. */
-class LinkPage(parts: Parts) : Page(parts) {
+/** Links the phone with an account: shows a code that the main device scans. After that a backup can be read, if that was the wish. */
+class LinkPage(parts: Parts, private val restore: Boolean = false) : Page(parts) {
     private val ui = MutableStateFlow<LinkUi>(LinkUi.Connecting)
     private var linking: Job? = null
     override val holds: Boolean get() = ui.value == LinkUi.Adding
@@ -53,7 +53,7 @@ class LinkPage(parts: Parts) : Page(parts) {
                     LinkStep.Linked -> {
                         ui.value = LinkUi.Connecting
                         parts.start()
-                        nav.reset(linked = true, then = if (parts.app.power.free) null else StayConnectedPage(parts))
+                        nav.reset(linked = true, then = if (!parts.app.power.free) StayConnectedPage(parts, restore) else if (restore) RestorePage(parts) else null)
                     }
                 }
             }
@@ -68,13 +68,17 @@ class LinkPage(parts: Parts) : Page(parts) {
 }
 
 /** Asks to be let work while the phone sleeps. */
-class StayConnectedPage(parts: Parts) : Page(parts) {
+class StayConnectedPage(parts: Parts, private val restore: Boolean = false) : Page(parts) {
+    private fun goOn() {
+        if (restore) nav.open(RestorePage(parts), replace = true) else nav.back()
+    }
+
     @Composable
     override fun Show() {
         val activity = LocalContext.current as Activity
-        StayConnectedScreen(onLater = { nav.back() }) {
+        StayConnectedScreen(::goOn) {
             askToStayConnected(activity)
-            nav.back()
+            goOn()
         }
     }
 }

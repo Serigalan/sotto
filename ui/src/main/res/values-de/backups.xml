@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="backups">Backups</string>
+    <string name="local_backups">Lokale Backups</string>
+    <string name="cloud_backups">Cloud-Backups</string>
+    <string name="cloud_only_main">Nur auf dem Hauptgerät</string>
+    <string name="restore_backup">Backup wiederherstellen</string>
+    <string name="recovery_key">Schlüssel</string>
+    <string name="recovery_key_text">Mit diesem Schlüssel aus 64 Zeichen lassen sich deine Backups wiederherstellen. Bewahre ihn sicher auf und gib ihn nicht weiter. Ohne ihn kann niemand ein Backup öffnen, auch Signal nicht.</string>
+    <string name="show_key">Schlüssel anzeigen</string>
+    <string name="no_recovery_key">Sotto kennt den Schlüssel dieses Kontos nicht. Kopple Sotto erneut mit Signal, um Backups zu erstellen.</string>
+    <string name="backup">Backup</string>
+    <string name="backup_frequency">Häufigkeit</string>
+    <string name="backup_daily">Täglich</string>
+    <string name="backup_weekly">Wöchentlich</string>
+    <string name="backup_by_hand">Nur von Hand</string>
+    <string name="backup_from">%1$s, ab %2$s</string>
+    <string name="backup_soon">%1$s, in Kürze</string>
+    <string name="backup_folder">Ordner</string>
+    <string name="backup_keep">Aufbewahren</string>
+    <plurals name="backups_kept">
+        <item quantity="one">%1$d Backup</item>
+        <item quantity="other">%1$d Backups</item>
+    </plurals>
+    <string name="last_backup">Letztes Backup</string>
+    <string name="backup_none_yet">Noch keins</string>
+    <string name="backup_size">%1$s · %2$s</string>
+    <string name="create_backup">Backup erstellen</string>
+    <string name="writing_backup">Backup wird erstellt…</string>
+    <string name="backup_no_folder">Ordner nicht verfügbar</string>
+    <string name="backup_no_key">Schlüssel nicht bekannt</string>
+    <string name="backup_offline">Keine Verbindung zu Signal</string>
+    <string name="backup_too_often">Signal nimmt gerade keines an</string>
+    <string name="backup_too_large">Zu groß für die Signal-Cloud</string>
+    <string name="backup_failed">Zuletzt fehlgeschlagen</string>
+    <string name="ask_cloud_on">Schlüssel notiert?</string>
+    <string name="ask_cloud_on_text">Nachrichten werden ohne Fotos und Dateien gesichert und lassen sich nur mit dem Schlüssel wieder lesen. Ein Backup, das schon in der Cloud liegt, wird ersetzt.</string>
+    <string name="turn_on">Einschalten</string>
+    <string name="ask_cloud_off">Cloud-Backup löschen?</string>
+    <string name="ask_cloud_off_text">Es wird bei Signal gelöscht. Auf diesem Telefon ändert sich nichts.</string>
+    <string name="cloud_deleted">Cloud-Backup gelöscht</string>
+    <string name="no_folder_picker">Auf diesem Telefon lässt sich kein Ordner wählen</string>
+    <string name="restore">Wiederherstellen</string>
+    <string name="from_folder">Aus einem Ordner</string>
+    <string name="from_cloud">Aus der Signal-Cloud</string>
+    <string name="choose_backup">Backup wählen</string>
+    <string name="no_backup_there">In diesem Ordner ist kein Backup. Wähle „SignalBackups“ oder den Ordner, in dem er liegt.</string>
+    <string name="no_backup_in_cloud">In der Signal-Cloud ist kein Backup.</string>
+    <string name="enter_key_text">Gib den Schlüssel dieses Backups ein.</string>
+    <string name="key_length">%1$d von %2$d Zeichen</string>
+    <string name="working">Einen Moment…</string>
+    <string name="restore_wrong_key">Dieser Schlüssel öffnet das Backup nicht.</string>
+    <string name="restore_other_account">Dieses Backup gehört zu einem anderen Signal-Konto.</string>
+    <string name="restore_damaged">Das Backup kann nicht gelesen werden.</string>
+    <string name="restore_too_new">Das Backup stammt von einer neueren Version. Bitte aktualisiere Sotto.</string>
+    <string name="restore_failed">Das Backup konnte nicht wiederhergestellt werden.</string>
+    <string name="restore_loading">Backup wird geladen… %1$d %%</string>
+    <string name="restore_messages">Nachrichten werden gelesen… %1$s</string>
+    <string name="restore_files">Fotos und Dateien: %1$d von %2$d</string>
+    <string name="restore_done">Wiederhergestellt: %1$s Nachrichten, %2$s Dateien</string>
+    <string name="done">Fertig</string>
+</resources>

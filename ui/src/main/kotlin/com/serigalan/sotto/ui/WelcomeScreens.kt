@@ -16,18 +16,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
+import com.serigalan.kompakt.kit.ButtonSize
 import com.serigalan.kompakt.kit.KitType
 import com.serigalan.kompakt.kit.PrimaryButton
 import com.serigalan.kompakt.kit.SecondaryButton
 
 /** The first page while the phone is not linked; [signedOut] when it was, and Signal no longer knows it. */
 @Composable
-fun WelcomeScreen(signedOut: Boolean, onLink: () -> Unit) {
+fun WelcomeScreen(signedOut: Boolean, onLink: () -> Unit, onRestore: () -> Unit) {
     Screen(stringResource(R.string.sotto), foot = {
-        PrimaryButton(stringResource(R.string.link_with_signal), onLink, Modifier.fillMaxWidth().padding(16.dp))
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PrimaryButton(stringResource(R.string.link_with_signal), onLink, Modifier.fillMaxWidth(), ButtonSize.MEDIUM)
+            SecondaryButton(stringResource(R.string.restore_backup), onRestore, Modifier.fillMaxWidth(), ButtonSize.MEDIUM)
+        }
     }) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextMMD(stringResource(if (signedOut) R.string.was_signed_out else R.string.signal_on_kompakt), style = KitType.Name)
+            if (signedOut) return@Column
             TextMMD(stringResource(R.string.joins_as_device), style = KitType.Body)
             TextMMD(stringResource(R.string.no_account_yet), style = KitType.BodySmall)
             TextMMD(stringResource(R.string.not_by_signal), style = KitType.BodySmall)

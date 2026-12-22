@@ -16,7 +16,7 @@ import com.serigalan.kompakt.kit.rememberPagedState
 
 /** The settings; each row leads to a page of its own. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onProfile: () -> Unit, onAccount: () -> Unit, onPrivacy: () -> Unit, onNotifications: () -> Unit, onChats: () -> Unit, onLinks: () -> Unit, onAbout: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onProfile: () -> Unit, onAccount: () -> Unit, onPrivacy: () -> Unit, onNotifications: () -> Unit, onChats: () -> Unit, onLinks: () -> Unit, onBackups: () -> Unit, onAbout: () -> Unit) {
     Screen(stringResource(R.string.settings), onBack) {
         Menu {
             page(R.string.profile, onClick = onProfile)
@@ -25,6 +25,7 @@ fun SettingsScreen(onBack: () -> Unit, onProfile: () -> Unit, onAccount: () -> U
             page(R.string.notifications, onClick = onNotifications)
             page(R.string.chats, onClick = onChats)
             page(R.string.call_links, onClick = onLinks)
+            page(R.string.backups, onClick = onBackups)
             page(R.string.about, onClick = onAbout)
         }
     }
@@ -34,14 +35,18 @@ fun SettingsScreen(onBack: () -> Unit, onProfile: () -> Unit, onAccount: () -> U
 data class AccountUi(val number: String?, val mainDevice: Boolean, val connection: String)
 
 @Composable
-fun AccountScreen(ui: AccountUi, onBack: () -> Unit, onConnection: () -> Unit, onUnlink: () -> Unit) {
+fun AccountScreen(ui: AccountUi, onBack: () -> Unit, onConnection: () -> Unit, onDevices: () -> Unit, onMain: () -> Unit, onUnlink: () -> Unit) {
     Screen(stringResource(R.string.account), onBack) {
         val device = stringResource(if (ui.mainDevice) R.string.main_device else R.string.linked_device)
         Menu {
             if (ui.number != null) fact(R.string.number, ui.number)
             fact(R.string.this_device, device)
             page(R.string.connection, ui.connection, onConnection)
-            if (!ui.mainDevice) action(R.string.unlink, onClick = onUnlink)
+            if (ui.mainDevice) page(R.string.linked_devices, onClick = onDevices)
+            else {
+                page(R.string.become_main, onClick = onMain)
+                action(R.string.unlink, onClick = onUnlink)
+            }
         }
     }
 }

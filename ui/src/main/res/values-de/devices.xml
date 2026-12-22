@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="become_main">Als Hauptgerät festlegen</string>
+    <string name="become_main_text">Sotto wird das Hauptgerät deines Signal-Kontos. Signal auf dem Telefon wird abgemeldet. Andere gekoppelte Geräte müssen danach neu gekoppelt werden.</string>
+    <string name="set_as_main">Festlegen</string>
+    <string name="one_time_code">Einmalcode</string>
+    <string name="is_main_now">Sotto ist jetzt das Hauptgerät</string>
+    <string name="main_refused">Signal nimmt den Wiederherstellungsschlüssel nicht an. Kopple Sotto erneut und versuche es dann noch einmal.</string>
+    <string name="main_locked">Dein Konto ist mit einer PIN gesperrt, die Sotto nicht öffnen kann.</string>
+    <string name="main_needs_code">Dein Konto verlangt den Einmalcode aus deiner Authenticator-App.</string>
+    <string name="main_wrong_code">Dieser Code stimmt nicht.</string>
+    <string name="main_failed">Signal hat das nicht zugelassen.</string>
+    <string name="linked_devices">Gekoppelte Geräte</string>
+    <string name="link_device">Neues Gerät koppeln</string>
+    <string name="unnamed_device">Unbenanntes Gerät</string>
+    <string name="last_active">Zuletzt aktiv %1$s</string>
+    <string name="ask_unlink_device">%1$s entkoppeln?</string>
+    <string name="unlink_device">Entkoppeln</string>
+    <string name="not_unlinked">Das Gerät konnte nicht entkoppelt werden</string>
+    <string name="link_device_text">Das Gerät kann alle Nachrichten lesen und in deinem Namen schreiben.</string>
+    <string name="hand_over_history">Verlauf übertragen</string>
+    <string name="link">Koppeln</string>
+    <string name="linking_device">Gerät wird gekoppelt…</string>
+    <string name="copying_history">Verlauf wird übertragen…</string>
+    <string name="device_linked">Gerät gekoppelt</string>
+    <string name="add_no_code">Das ist kein Code zum Koppeln eines Geräts.</string>
+    <string name="add_expired">Der Code ist abgelaufen. Lass dir auf dem anderen Gerät einen neuen anzeigen.</string>
+    <string name="add_too_many">Dein Konto hat schon so viele Geräte, wie es haben darf.</string>
+    <string name="add_outdated">Das andere Gerät braucht eine neuere Version von Signal.</string>
+    <string name="add_without_history">Das Gerät ist gekoppelt, aber der Verlauf konnte nicht übertragen werden.</string>
+    <string name="add_other">Das Gerät konnte nicht gekoppelt werden.</string>
+    <string name="point_at_code">Halte die Kamera auf den Code.</string>
+    <string name="choose_picture">Aus Foto</string>
+    <string name="camera_off">Sotto darf die Kamera nicht benutzen. Du kannst auch ein Bild des Codes wählen.</string>
+    <string name="no_camera">Die Kamera ist gerade nicht verfügbar. Du kannst auch ein Bild des Codes wählen.</string>
+    <string name="no_code_in_picture">In diesem Bild ist kein Code zu sehen</string>
+</resources>

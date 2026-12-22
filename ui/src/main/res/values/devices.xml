@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="become_main">Make this the main device</string>
+    <string name="become_main_text">Sotto becomes the main device of your Signal account. Signal on your phone is signed out. Other linked devices have to be linked again afterwards.</string>
+    <string name="set_as_main">Make it so</string>
+    <string name="one_time_code">One-time code</string>
+    <string name="is_main_now">Sotto is the main device now</string>
+    <string name="main_refused">Signal does not accept the recovery key. Link Sotto again and then try once more.</string>
+    <string name="main_locked">Your account is locked with a PIN that Sotto cannot open.</string>
+    <string name="main_needs_code">Your account asks for the one-time code from your authenticator app.</string>
+    <string name="main_wrong_code">This code is not right.</string>
+    <string name="main_failed">Signal did not allow it.</string>
+    <string name="linked_devices">Linked devices</string>
+    <string name="link_device">Link a new device</string>
+    <string name="unnamed_device">Unnamed device</string>
+    <string name="last_active">Last active %1$s</string>
+    <string name="ask_unlink_device">Unlink %1$s?</string>
+    <string name="unlink_device">Unlink</string>
+    <string name="not_unlinked">The device could not be unlinked</string>
+    <string name="link_device_text">The device can read all messages and write in your name.</string>
+    <string name="hand_over_history">Hand over history</string>
+    <string name="link">Link</string>
+    <string name="linking_device">Linking the device…</string>
+    <string name="copying_history">Handing over the history…</string>
+    <string name="device_linked">Device linked</string>
+    <string name="add_no_code">This is not a code to link a device with.</string>
+    <string name="add_expired">The code has run out. Have the other device show a new one.</string>
+    <string name="add_too_many">Your account has as many devices as it may have.</string>
+    <string name="add_outdated">The other device needs a later version of Signal.</string>
+    <string name="add_without_history">The device is linked, but the history could not be handed over.</string>
+    <string name="add_other">The device could not be linked.</string>
+    <string name="point_at_code">Point the camera at the code.</string>
+    <string name="choose_picture">From photo</string>
+    <string name="camera_off">Sotto may not use the camera. You can also pick a picture of the code.</string>
+    <string name="no_camera">The camera is not available right now. You can also pick a picture of the code.</string>
+    <string name="no_code_in_picture">There is no code to be seen in this picture</string>
+</resources>

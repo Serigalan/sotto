@@ -30,13 +30,24 @@ import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.person
 import com.serigalan.sotto.core.self
+import com.serigalan.sotto.device.Look
 import com.serigalan.sotto.model.Role
 import com.serigalan.sotto.model.Standing
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** The app without a connection, but with someone in place of Signal who does at once what is asked for. */
 class TestParts(app: App, store: Store) : Parts(app, store) {
+    override val devices = TestDevices(store)
+    val kept = TestBackups()
+    override val folderBackups get() = kept
+    override val cloudBackups get() = kept
+
+    /** What the camera sees. */
+    val seen = MutableSharedFlow<Look>(extraBufferCapacity = 8)
+    override fun look() = seen
+
     /** What was asked of groups, in order. */
     val edits = ArrayList<GroupEdit>()
 

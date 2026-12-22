@@ -4,10 +4,14 @@ package com.serigalan.sotto
 import android.app.ActivityManager
 import com.serigalan.sotto.calls.RingRtc
 import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Backups
 import com.serigalan.sotto.core.CallEngine
 import com.serigalan.sotto.core.Calling
+import com.serigalan.sotto.core.CloudBackups
+import com.serigalan.sotto.core.Devices
 import com.serigalan.sotto.core.Engine
 import com.serigalan.sotto.core.Finding
+import com.serigalan.sotto.core.FolderBackups
 import com.serigalan.sotto.core.GroupEditing
 import com.serigalan.sotto.core.Heard
 import com.serigalan.sotto.core.HistoryStep
@@ -24,8 +28,11 @@ import com.serigalan.sotto.core.todo
 import com.serigalan.sotto.device.CallAlerts
 import com.serigalan.sotto.device.CallAudio
 import com.serigalan.sotto.device.CallService
+import com.serigalan.sotto.device.ChosenFolder
+import com.serigalan.sotto.device.CodeScanner
 import com.serigalan.sotto.device.ConnectionService
 import com.serigalan.sotto.device.Happened
+import com.serigalan.sotto.device.Look
 import com.serigalan.sotto.device.Networks
 import com.serigalan.sotto.device.Notifier
 import com.serigalan.sotto.device.Outside
@@ -40,9 +47,9 @@ import com.serigalan.sotto.store.Table
 import com.serigalan.sotto.words.ChatLines
 import com.serigalan.sotto.words.Words
 import com.serigalan.sotto.words.chatLines
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -83,6 +90,17 @@ open class Parts(val app: App, val store: Store) {
     open val finding: Finding get() = signal.finding
     open val profile: ProfileEditing get() = signal.profile
     open val safety: SafetyNumbers get() = signal.safety
+    open val devices: Devices get() = signal.devices
+    open val folderBackups: FolderBackups get() = signal.folderBackups
+    open val cloudBackups: CloudBackups get() = signal.cloudBackups
+    open fun look(): Flow<Look> = scanner.look()
+
+    private val networks = Networks(app) { online ->
+        app.journal.note(if (online) Happened.NETWORK else Happened.NO_NETWORK)
+        if (online) signal.networkChanged()
+    }
+    val backups: Backups by lazy { Backups(store, app.clock, app.power, folderBackups, cloudBackups, online, networks.metered, { ChosenFolder.of(app, it) }) }
+    val scanner = CodeScanner(app)
 
     val calling: Calling by lazy {
         Calling(store, signal.post, signal.calls, app.clock, engine.times, notifier, sound, engine.jobs::nudge, ::callEngine)
@@ -144,10 +162,7 @@ open class Parts(val app: App, val store: Store) {
     /** Called once, after [prepare]: goes on with what was going on before the app was ended. */
     fun begin() {
         nav.begin(linked)
-        Networks(app) { online ->
-            app.journal.note(if (online) Happened.NETWORK else Happened.NO_NETWORK)
-            if (online) signal.networkChanged()
-        }.watch()
+        networks.watch()
         scope.launch { noteLine() }
         scope.launch(Dispatchers.IO) {
             outside.forgetShared()
@@ -167,6 +182,7 @@ open class Parts(val app: App, val store: Store) {
                 launch { ringing.watch() }
                 launch { CallService.follow(app, this@Parts) }
                 launch { keepUp() }
+                launch { backups.run() }
                 signal.run(engine.inbox::keep, engine.jobs::nudge)
                 // The server does not want this device or this version any more.
                 working.cancel()

@@ -102,6 +102,12 @@ SELECT m.* FROM message m
 WHERE m.author = :author AND (m.sent_at = :at OR m.id IN (SELECT r.message FROM revision r WHERE r.sent_at = :at))
 LIMIT 1;
 
+-- The same within one chat.
+namedIn:
+SELECT m.id FROM message m
+WHERE m.chat = :chat AND m.author = :author AND (m.sent_at = :at OR m.id IN (SELECT r.message FROM revision r WHERE r.sent_at = :at))
+LIMIT 1;
+
 eventAt:
 SELECT COUNT(*) FROM message WHERE chat = :chat AND sent_at = :at AND kind = 'EVENT';
 

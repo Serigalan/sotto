@@ -231,16 +231,17 @@ class GalleryTest : ScreenTest() {
     }
 
     @Test fun linking() {
-        shot("30-welcome") { WelcomeScreen(false) {} }
-        shot("30-welcome-signed-out") { WelcomeScreen(true) {} }
+        shot("30-welcome") { WelcomeScreen(false, {}, {}) }
+        shot("30-welcome-signed-out") { WelcomeScreen(true, {}, {}) }
         shot("31-link") { LinkScreen(LinkUi.Code("sgnl://linkdevice?uuid=ZmFrZS11dWlkLWZvci1hLXBpY3R1cmU%3D&pub_key=BWFzZGZhc2RmYXNkZmFzZGZhc2RmYXNkZmFzZGZhc2Rm&capabilities=backup5"), {}, {}) }
         shot("32-link-adding") { LinkScreen(LinkUi.Adding, {}, {}) }
         shot("33-link-failed") { LinkScreen(LinkUi.Failed("Der Code war zu alt. Versuche es mit einem neuen."), {}, {}) }
     }
 
     @Test fun settings() {
-        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}, {}, {}) }
-        shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", false, "Verbunden"), {}, {}, {}) }
+        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", false, "Verbunden"), {}, {}, {}, {}, {}) }
+        shot("41-account-main") { AccountScreen(AccountUi("+49 151 5550100", true, "Verbunden"), {}, {}, {}, {}, {}) }
         shot("42-connection") { ConnectionScreen(ConnectionUi("Verbunden", "09:41", "2", false), {}, {}, {}) }
         shot("43-log") { LogScreen(listOf(FactUi("09:41", "Verbunden"), FactUi("09:40", "Netz gewechselt")), {}, {}) }
         shot("44-privacy") { PrivacyScreen(PrivacyUi(true, true, false, 2), {}, {}, {}, {}, {}) }
@@ -249,5 +250,34 @@ class GalleryTest : ScreenTest() {
         shot("47-unread-settings") { UnreadSettingsScreen(true, false, {}, {}, {}) }
         shot("48-about") { AboutScreen("0.1.0", "libsignal 0.110.0", {}, {}, {}) }
         shot("49-licences") { LicencesScreen(listOf(FactUi("libsignal", "AGPL-3.0"), FactUi("Kompakt Kit", "Apache-2.0")), {}, {}) }
+    }
+
+    @Test fun backups() {
+        shot("90-backups") { BackupsScreen("Wöchentlich, ab 27. Dez., 02:00", "Aus", true, {}, {}, {}, {}, {}) }
+        shot("90-backups-linked") { BackupsScreen("Aus", "", false, {}, {}, {}, {}, {}) }
+        shot("91-local") { BackupScreen("Lokale Backups", BackupUi(true, "Wöchentlich, ab 27. Dez., 02:00", "20. Dez., 03:00 · 48 MB", folder = "Documents/SignalBackups", kept = 2), BackupActions()) }
+        shot("91-local-off") { BackupScreen("Lokale Backups", BackupUi(false), BackupActions()) }
+        shot("91-local-writing") { BackupScreen("Lokale Backups", BackupUi(true, "Täglich, in Kürze", "Ordner nicht verfügbar", writing = true, folder = "SignalBackups", kept = 1), BackupActions()) }
+        shot("92-cloud") { BackupScreen("Cloud-Backups", BackupUi(true, "Täglich, ab 23. Dez., 02:00", "22. Dez., 03:00 · 3,2 MB"), BackupActions()) }
+        shot("93-frequency") { ChoiceScreen("Häufigkeit", "Lokale Backups", listOf("Täglich", "Wöchentlich", "Nur von Hand"), 1, {}, {}) }
+        shot("94-key") { RecoveryKeyScreen("uwtx6m3kf90zq2h8r5bn7c1jvd4lae0pys3guwtx6m3kf90zq2h8r5bn7c1jvd4l", {}) }
+        tap("Schlüssel anzeigen")
+        shot("94-key-shown")
+        shot("94-key-none") { RecoveryKeyScreen(null, {}) }
+        shot("95-restore") { RestoreScreen({}, {}, {}) }
+        shot("95-found") { FoundBackupsScreen(listOf("20. Dez., 03:00", "13. Dez., 02:00"), {}, {}) }
+        shot("96-enter-key") { EnterKeyScreen("20. Dez., 03:00", SaveUi(trouble = "Dieser Schlüssel öffnet das Backup nicht."), {}, {}) }
+        shot("97-restoring") { StepScreen("Backup wiederherstellen", "Nachrichten werden gelesen… 1.234") }
+        shot("97-restored") { StepScreen("Backup wiederherstellen", "Wiederhergestellt: 1.234 Nachrichten, 56 Dateien", "Fertig") }
+    }
+
+    @Test fun devices() {
+        shot("98-main") { BecomeMainScreen(SaveUi(), false, {}, {}) }
+        shot("98-main-code") { BecomeMainScreen(SaveUi(trouble = "Dieser Code stimmt nicht."), true, {}, {}) }
+        shot("99-devices") { DevicesScreen(listOf(FactUi("Signal Desktop", "Zuletzt aktiv 20. Dez."), FactUi("Unbenanntes Gerät", "Zuletzt aktiv 1. Dez.")), null, {}, {}, {}) }
+        shot("99-devices-offline") { DevicesScreen(null, "Keine Verbindung zu Signal.", {}, {}, {}) }
+        shot("99-link") { LinkDeviceScreen(SaveUi(), "", {}, {}) }
+        shot("99-scan") { ScanScreen("Neues Gerät koppeln", picture, null, {}, {}, {}) }
+        shot("99-scan-off") { ScanScreen("Neues Gerät koppeln", null, "Sotto darf die Kamera nicht benutzen. Du kannst auch ein Bild des Codes wählen.", {}, {}) }
     }
 }
