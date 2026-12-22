@@ -1,0 +1,86 @@
+-- SPDX-License-Identifier: Apache-2.0
+import kotlin.Boolean;
+
+-- A conversation, with one person (or oneself, for notes) or with a group.
+CREATE TABLE chat (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  person INTEGER UNIQUE REFERENCES person(id),
+  grp TEXT UNIQUE REFERENCES grp(id),
+  -- When something last happened; 0 keeps the chat out of the list.
+  active_at INTEGER NOT NULL DEFAULT 0,
+  -- The place among the pinned chats, counted from 1.
+  pinned INTEGER,
+  archived INTEGER AS Boolean NOT NULL DEFAULT 0,
+  muted_until INTEGER NOT NULL DEFAULT 0,
+  marked_unread INTEGER AS Boolean NOT NULL DEFAULT 0,
+  -- Someone unknown wrote first; nothing goes to them until this is answered.
+  request INTEGER AS Boolean NOT NULL DEFAULT 0,
+  -- Seconds after which messages disappear, and the version of that choice.
+  timer INTEGER NOT NULL DEFAULT 0,
+  timer_version INTEGER NOT NULL DEFAULT 1,
+  draft TEXT
+);
+
+-- A chat with its name, what is unread in it, and its last message for the line below the name.
+CREATE VIEW chat_row AS
+SELECT c.*, COALESCE(g.title, n.name) AS title, g.standing AS standing, g.only_admins_write AS only_admins_write,
+  p.blocked AS person_blocked, g.blocked AS grp_blocked,
+  (SELECT COUNT(*) FROM message m WHERE m.chat = c.id AND m.unread = 1) AS unread,
+  (SELECT m.id FROM message m WHERE m.chat = c.id ORDER BY m.sent_at DESC, m.id DESC LIMIT 1) AS last_message
+FROM chat c
+LEFT JOIN called n ON n.person = c.person
+LEFT JOIN person p ON p.id = c.person
+LEFT JOIN grp g ON g.id = c.grp;
+
+byId:
+SELECT * FROM chat WHERE id = :id;
+
+byPerson:
+SELECT * FROM chat WHERE person = :person;
+
+byGroup:
+SELECT * FROM chat WHERE grp = :grp;
+
+add:
+INSERT INTO chat(person, grp) VALUES (:person, :grp);
+
+lastId:
+SELECT last_insert_rowid();
+
+touch:
+UPDATE chat SET active_at = MAX(active_at, :at) WHERE id = :id;
+
+hide:
+UPDATE chat SET active_at = 0, marked_unread = 0, draft = NULL WHERE id = :id;
+
+setPinned:
+UPDATE chat SET pinned = :pinned WHERE id = :id;
+
+pins:
+SELECT id FROM chat WHERE pinned IS NOT NULL ORDER BY pinned;
+
+setArchived:
+UPDATE chat SET archived = :archived, pinned = CASE WHEN :archived THEN NULL ELSE pinned END WHERE id = :id;
+
+setMuted:
+UPDATE chat SET muted_until = :until WHERE id = :id;
+
+setMarkedUnread:
+UPDATE chat SET marked_unread = :marked WHERE id = :id;
+
+setRequest:
+UPDATE chat SET request = :request WHERE id = :id;
+
+setTimer:
+UPDATE chat SET timer = :timer, timer_version = :version WHERE id = :id;
+
+setDraft:
+UPDATE chat SET draft = :draft WHERE id = :id;
+
+-- The list of chats: pinned ones first in their order, then the latest.
+overview:
+SELECT * FROM chat_row WHERE active_at > 0 ORDER BY pinned IS NULL, pinned, active_at DESC;
+
+-- One chat as the list shows it, also when it is not in the list.
+row:
+SELECT * FROM chat_row WHERE id = :id;

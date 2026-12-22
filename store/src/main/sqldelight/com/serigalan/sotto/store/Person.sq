@@ -1,0 +1,95 @@
+-- SPDX-License-Identifier: Apache-2.0
+import kotlin.Boolean;
+
+-- Everyone this account has to do with, the account itself included. Signal names people by the ACI; someone
+-- who is only known by a phone number has a PNI or just the number until the ACI is learnt.
+CREATE TABLE person (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  aci TEXT UNIQUE,
+  pni TEXT UNIQUE,
+  number TEXT UNIQUE,
+  -- Names in the order in which they are shown: given here, in the phone book, by themselves.
+  nickname TEXT,
+  contact_name TEXT,
+  profile_name TEXT,
+  username TEXT,
+  about TEXT,
+  profile_key BLOB,
+  profile_at INTEGER NOT NULL DEFAULT 0,
+  -- A contact, or accepted once: may write without asking and sees our profile.
+  known INTEGER AS Boolean NOT NULL DEFAULT 0,
+  blocked INTEGER AS Boolean NOT NULL DEFAULT 0,
+  verified INTEGER AS Boolean NOT NULL DEFAULT 0,
+  -- No longer on Signal.
+  gone INTEGER AS Boolean NOT NULL DEFAULT 0
+);
+
+-- The name shown for a person; empty when nothing is known.
+CREATE VIEW called AS
+SELECT id AS person, COALESCE(NULLIF(nickname, ''), NULLIF(contact_name, ''), NULLIF(profile_name, ''), username, number, '') AS name
+FROM person;
+
+byId:
+SELECT * FROM person WHERE id = :id;
+
+byAci:
+SELECT * FROM person WHERE aci = :aci;
+
+byPni:
+SELECT * FROM person WHERE pni = :pni;
+
+byNumber:
+SELECT * FROM person WHERE number = :number;
+
+add:
+INSERT INTO person(aci, pni, number) VALUES (:aci, :pni, :number);
+
+setIds:
+UPDATE person SET aci = :aci, pni = :pni, number = :number WHERE id = :id;
+
+setContact:
+UPDATE person SET contact_name = :name, nickname = :nickname, known = MAX(known, :known) WHERE id = :id;
+
+setProfile:
+UPDATE person SET profile_name = :name, about = :about, profile_at = :at, gone = 0 WHERE id = :id;
+
+setProfileKey:
+UPDATE person SET profile_key = :key, profile_at = 0 WHERE id = :id AND profile_key IS NOT :key;
+
+setUsername:
+UPDATE person SET username = :username WHERE id = :id;
+
+setKnown:
+UPDATE person SET known = :known WHERE id = :id;
+
+setBlocked:
+UPDATE person SET blocked = :blocked WHERE id = :id;
+
+setVerified:
+UPDATE person SET verified = :verified WHERE id = :id;
+
+setGone:
+UPDATE person SET gone = :gone, profile_at = :at WHERE id = :id;
+
+drop:
+DELETE FROM person WHERE id = :id;
+
+nameOf:
+SELECT name FROM called WHERE person = :id;
+
+-- People whose profile was not read since a point in time.
+withOldProfile:
+SELECT id FROM person WHERE profile_key IS NOT NULL AND aci IS NOT NULL AND profile_at < :before ORDER BY profile_at LIMIT :most;
+
+-- Everyone a message can be started with, by name.
+contacts:
+SELECT p.id, c.name, p.number, p.username
+FROM person p JOIN called c ON c.person = p.id
+WHERE p.known = 1 AND p.blocked = 0 AND p.gone = 0 AND p.aci IS NOT NULL AND p.id != :self AND c.name != ''
+ORDER BY c.name COLLATE NOCASE;
+
+lastId:
+SELECT last_insert_rowid();
+
+blocked:
+SELECT id FROM person WHERE blocked = 1;

@@ -1,0 +1,38 @@
+# Sotto
+
+A Signal client for the [Mudita Kompakt](https://mudita.com/products/phones/mudita-kompakt/), made for its
+E Ink screen: black and white, calm, and turned a page at a time.
+
+Sotto is **unofficial**. It is not made, endorsed or supported by Signal or by Mudita.
+
+> This is a rewrite from the ground up and not finished yet. The app to use today is
+> [Serigalan/still](https://github.com/Serigalan/still), which is replaced by this one once it can do the same.
+
+## How it is made
+
+One language, Kotlin, on top of the library Signal publishes for its own Android app. What each part does, and
+what it must not know about the others, is in [docs/architecture.md](docs/architecture.md). What Sotto is to do,
+and how far it is, is in [docs/features.md](docs/features.md).
+
+## Building
+
+Needs JDK 21, the Android SDK (platform 37) and the Android NDK, which only strips debug symbols from Signal's
+libraries.
+
+```sh
+git clone --recurse-submodules https://github.com/Serigalan/sotto.git
+./gradlew check                  # tests, module boundaries, licence headers
+./gradlew :app:assembleRelease   # signed with the debug key unless -Psotto.storeFile=… and so on are given
+```
+
+## Licence
+
+The source code is under the [Apache License 2.0](LICENSE). The folder [protos](protos) is the exception: it holds
+Signal's description of its wire format, unchanged, under the AGPL-3.0.
+
+A **built app** contains Signal's libsignal and RingRTC, which are under the AGPL-3.0. The app as a whole is
+therefore distributed under the terms of the AGPL-3.0. [NOTICE](NOTICE) lists everything that is in it.
+
+Sotto continues the idea of [Still](https://github.com/kongeskog/still) by kongeskog and of the fork that grew
+out of it. It shares no code with Still; what was carried over from the fork was written by the owner of this
+repository.

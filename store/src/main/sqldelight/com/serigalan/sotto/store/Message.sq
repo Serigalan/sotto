@@ -1,0 +1,218 @@
+-- SPDX-License-Identifier: Apache-2.0
+import com.serigalan.sotto.model.Details;
+import com.serigalan.sotto.model.MessageKind;
+import com.serigalan.sotto.model.MessageState;
+import kotlin.Boolean;
+
+-- What was written, and the news of a chat. Texts of the interface are never stored: an event is kept as what
+-- happened, and put into words when it is shown.
+CREATE TABLE message (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  chat INTEGER NOT NULL REFERENCES chat(id) ON DELETE CASCADE,
+  author INTEGER NOT NULL REFERENCES person(id),
+  outgoing INTEGER AS Boolean NOT NULL,
+  -- The clock of the sender. Together with the author it names a message on every device.
+  sent_at INTEGER NOT NULL,
+  received_at INTEGER NOT NULL,
+  kind TEXT AS MessageKind NOT NULL,
+  state TEXT AS MessageState NOT NULL,
+  body TEXT NOT NULL,
+  details TEXT AS Details NOT NULL,
+  unread INTEGER AS Boolean NOT NULL DEFAULT 0,
+  timer INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER,
+  edited_at INTEGER,
+  -- NULL for an ordinary message, 0 for one that can be viewed once, 1 when it was.
+  viewed INTEGER
+);
+CREATE INDEX message_chat ON message(chat, sent_at);
+CREATE INDEX message_name ON message(sent_at, author);
+CREATE INDEX message_unread ON message(chat) WHERE unread = 1;
+CREATE INDEX message_expiry ON message(expires_at) WHERE expires_at IS NOT NULL;
+
+-- Every edit has a time of its own, and others may refer to the message by any of them.
+CREATE TABLE revision (
+  message INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+  sent_at INTEGER NOT NULL,
+  PRIMARY KEY (message, sent_at)
+);
+CREATE INDEX revision_name ON revision(sent_at);
+
+CREATE TABLE reaction (
+  message INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+  person INTEGER NOT NULL REFERENCES person(id),
+  emoji TEXT NOT NULL,
+  sent_at INTEGER NOT NULL,
+  PRIMARY KEY (message, person)
+);
+
+-- How a message of ours fared with each recipient.
+CREATE TABLE delivery (
+  message INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+  person INTEGER NOT NULL REFERENCES person(id),
+  state TEXT AS MessageState NOT NULL,
+  was_sealed INTEGER AS Boolean NOT NULL DEFAULT 0,
+  delivered_at INTEGER,
+  read_at INTEGER,
+  PRIMARY KEY (message, person)
+);
+
+CREATE TABLE vote (
+  message INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+  person INTEGER NOT NULL REFERENCES person(id),
+  -- Later votes of a person carry higher counts and replace earlier ones.
+  count INTEGER NOT NULL,
+  choices TEXT NOT NULL,
+  PRIMARY KEY (message, person)
+);
+
+-- Finds parts of words of three letters or more.
+CREATE VIRTUAL TABLE message_text USING fts5(body, tokenize='trigram');
+
+CREATE TRIGGER message_text_added AFTER INSERT ON message WHEN new.body != '' BEGIN
+  INSERT INTO message_text(rowid, body) VALUES (new.id, new.body);
+END;
+
+CREATE TRIGGER message_text_changed AFTER UPDATE OF body ON message BEGIN
+  DELETE FROM message_text WHERE rowid = old.id;
+  INSERT INTO message_text(rowid, body) VALUES (new.id, new.body);
+END;
+
+CREATE TRIGGER message_text_gone AFTER DELETE ON message BEGIN
+  DELETE FROM message_text WHERE rowid = old.id;
+END;
+
+-- A message with the name of its author.
+CREATE VIEW message_row AS
+SELECT m.*, n.name AS author_name FROM message m JOIN called n ON n.person = m.author;
+
+add:
+INSERT INTO message(chat, author, outgoing, sent_at, received_at, kind, state, body, details, unread, timer, expires_at, viewed)
+VALUES (:chat, :author, :outgoing, :sent_at, :received_at, :kind, :state, :body, :details, :unread, :timer, :expires_at, :viewed);
+
+lastId:
+SELECT last_insert_rowid();
+
+byId:
+SELECT * FROM message WHERE id = :id;
+
+-- The message an author sent at a time, be it the original or an edit of it.
+named:
+SELECT m.* FROM message m
+WHERE m.author = :author AND (m.sent_at = :at OR m.id IN (SELECT r.message FROM revision r WHERE r.sent_at = :at))
+LIMIT 1;
+
+-- The newest messages of a chat, newest first.
+newest:
+SELECT * FROM message_row WHERE chat = :chat ORDER BY sent_at DESC, id DESC LIMIT :count;
+
+row:
+SELECT * FROM message_row WHERE id = :id;
+
+-- How many messages of a chat are newer than one, to open the chat there.
+newerThan:
+SELECT COUNT(*) FROM message WHERE chat = :chat AND sent_at > :at;
+
+firstUnread:
+SELECT id, sent_at FROM message WHERE chat = :chat AND unread = 1 ORDER BY sent_at LIMIT 1;
+
+unreadIn:
+SELECT m.id, m.sent_at, m.author, m.timer, m.expires_at, p.aci FROM message m JOIN person p ON p.id = m.author
+WHERE m.chat = :chat AND m.unread = 1 ORDER BY m.sent_at;
+
+-- What others wrote in a chat and was read.
+readFrom:
+SELECT author, sent_at FROM message WHERE chat = :chat AND unread = 0 AND author != :self AND kind != 'EVENT' ORDER BY sent_at;
+
+setRead:
+UPDATE message SET unread = 0, expires_at = CASE WHEN timer > 0 AND expires_at IS NULL THEN :now + timer * 1000 ELSE expires_at END
+WHERE id = :id;
+
+setState:
+UPDATE message SET state = :state WHERE id = :id;
+
+startTimer:
+UPDATE message SET expires_at = :now + timer * 1000 WHERE id = :id AND timer > 0 AND expires_at IS NULL;
+
+setText:
+UPDATE message SET body = :body, details = :details, edited_at = :edited_at WHERE id = :id;
+
+setDetails:
+UPDATE message SET details = :details WHERE id = :id;
+
+setViewed:
+UPDATE message SET viewed = 1 WHERE id = :id;
+
+drop:
+DELETE FROM message WHERE id = :id;
+
+clear:
+DELETE FROM message WHERE chat = :chat;
+
+expired:
+SELECT id, chat FROM message WHERE expires_at IS NOT NULL AND expires_at <= :now;
+
+nextExpiry:
+SELECT MIN(expires_at) FROM message WHERE expires_at IS NOT NULL;
+
+addRevision:
+INSERT OR IGNORE INTO revision(message, sent_at) VALUES (:message, :sent_at);
+
+lastRevision:
+SELECT MAX(sent_at) FROM revision WHERE message = :message;
+
+react:
+INSERT OR REPLACE INTO reaction(message, person, emoji, sent_at) VALUES (:message, :person, :emoji, :sent_at);
+
+unreact:
+DELETE FROM reaction WHERE message = :message AND person = :person;
+
+reactions:
+SELECT r.person, r.emoji, r.sent_at, n.name FROM reaction r JOIN called n ON n.person = r.person WHERE r.message = :message ORDER BY r.sent_at;
+
+-- The reactions to the messages of a page at once.
+reactionsIn:
+SELECT message, person, emoji FROM reaction WHERE message IN :messages ORDER BY sent_at;
+
+expect:
+INSERT OR IGNORE INTO delivery(message, person, state) VALUES (:message, :person, :state);
+
+-- Whoever did not get a message is tried once more.
+expectAgain:
+UPDATE delivery SET state = 'WAITING' WHERE message = :message AND state = 'FAILED';
+
+giveUp:
+UPDATE delivery SET state = 'FAILED' WHERE message = :message AND state = 'WAITING';
+
+deliveries:
+SELECT d.*, n.name, p.aci FROM delivery d JOIN called n ON n.person = d.person JOIN person p ON p.id = d.person
+WHERE d.message = :message ORDER BY n.name COLLATE NOCASE;
+
+setSent:
+UPDATE delivery SET state = :state, was_sealed = :was_sealed WHERE message = :message AND person = :person AND state IN ('WAITING', 'FAILED');
+
+setDelivered:
+UPDATE delivery SET state = CASE WHEN state = 'READ' THEN state ELSE 'DELIVERED' END, delivered_at = COALESCE(delivered_at, :at)
+WHERE message = :message AND person = :person;
+
+setSeen:
+UPDATE delivery SET state = 'READ', read_at = COALESCE(read_at, :at) WHERE message = :message AND person = :person;
+
+-- The states a message has with its recipients, to tell the state of the whole.
+states:
+SELECT DISTINCT state FROM delivery WHERE message = :message;
+
+vote:
+INSERT OR REPLACE INTO vote(message, person, count, choices)
+SELECT :message, :person, :count, :choices
+WHERE NOT EXISTS (SELECT 1 FROM vote WHERE message = :message AND person = :person AND count >= :count);
+
+votes:
+SELECT v.person, v.count, v.choices, n.name FROM vote v JOIN called n ON n.person = v.person WHERE v.message = :message;
+
+votesIn:
+SELECT message, person, count, choices FROM vote WHERE message IN :messages;
+
+find:
+SELECT m.id, m.chat, m.sent_at, m.body FROM message_text t JOIN message m ON m.id = t.rowid
+WHERE t.body MATCH :query ORDER BY m.sent_at DESC LIMIT :most;

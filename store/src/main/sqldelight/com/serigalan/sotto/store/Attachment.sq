@@ -1,0 +1,65 @@
+-- SPDX-License-Identifier: Apache-2.0
+import com.serigalan.sotto.model.AttachmentKind;
+import com.serigalan.sotto.model.AttachmentState;
+
+-- Files of messages. What is on the phone lies encrypted in the media folder, each file with a key of its own and
+-- in the form Signal's local backups use, so that a backup only copies files.
+CREATE TABLE attachment (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+  place INTEGER NOT NULL,
+  kind TEXT AS AttachmentKind NOT NULL,
+  content_type TEXT NOT NULL,
+  name TEXT,
+  size INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  -- Milliseconds of a voice note, once measured.
+  duration INTEGER,
+  -- Where Signal keeps the file, as the module `signal` writes it down.
+  remote BLOB,
+  state TEXT AS AttachmentState NOT NULL,
+  file TEXT,
+  file_key BLOB,
+  file_hash BLOB
+);
+CREATE INDEX attachment_message ON attachment(message, place);
+
+add:
+INSERT INTO attachment(message, place, kind, content_type, name, size, width, height, duration, remote, state, file, file_key, file_hash)
+VALUES (:message, :place, :kind, :content_type, :name, :size, :width, :height, :duration, :remote, :state, :file, :file_key, :file_hash);
+
+lastId:
+SELECT last_insert_rowid();
+
+byId:
+SELECT * FROM attachment WHERE id = :id;
+
+of:
+SELECT * FROM attachment WHERE message = :message ORDER BY place;
+
+allIn:
+SELECT * FROM attachment WHERE message IN :messages ORDER BY message, place;
+
+setState:
+UPDATE attachment SET state = :state WHERE id = :id;
+
+setFile:
+UPDATE attachment SET state = 'HERE', file = :file, file_key = :file_key, file_hash = :file_hash, size = :size WHERE id = :id;
+
+setRemote:
+UPDATE attachment SET remote = :remote WHERE id = :id;
+
+setDuration:
+UPDATE attachment SET duration = :duration WHERE id = :id;
+
+drop:
+DELETE FROM attachment WHERE id = :id;
+
+-- Every file that is still needed; anything else in the folder can go.
+files:
+SELECT DISTINCT file FROM attachment WHERE file IS NOT NULL;
+
+-- A photo to be seen once was seen.
+goneIn:
+UPDATE attachment SET state = 'GONE', remote = NULL, file = NULL, file_key = NULL, file_hash = NULL WHERE message = :message;

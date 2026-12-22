@@ -1,0 +1,80 @@
+-- SPDX-License-Identifier: Apache-2.0
+import com.serigalan.sotto.model.JobKind;
+
+-- Envelopes from Signal, kept before the server hears that they arrived, until they are opened and filed.
+CREATE TABLE inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  envelope BLOB NOT NULL,
+  server_at INTEGER NOT NULL
+);
+
+-- Everything that has to happen later, or again until it works.
+CREATE TABLE job (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT AS JobKind NOT NULL,
+  -- Jobs of a lane run one after another, in order; lanes run side by side.
+  lane TEXT NOT NULL,
+  work TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  due INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX job_lane ON job(lane, id);
+
+-- What was sent to whom, in case a device could not read it and asks for it again.
+CREATE TABLE sent (
+  person INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  sent_at INTEGER NOT NULL,
+  content BLOB NOT NULL,
+  grp TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (person, sent_at)
+);
+
+receive:
+INSERT INTO inbox(envelope, server_at) VALUES (:envelope, :server_at);
+
+waiting:
+SELECT * FROM inbox ORDER BY id LIMIT :most;
+
+filed:
+DELETE FROM inbox WHERE id = :id;
+
+addJob:
+INSERT INTO job(kind, lane, work, due, created_at) VALUES (:kind, :lane, :work, :due, :created_at);
+
+-- The first job of every lane.
+heads:
+SELECT * FROM job WHERE id IN (SELECT MIN(id) FROM job GROUP BY lane) ORDER BY due, id;
+
+jobById:
+SELECT * FROM job WHERE id = :id;
+
+sameJobs:
+SELECT COUNT(*) FROM job WHERE kind = :kind AND lane = :lane AND work = :work AND tries = 0;
+
+retryJob:
+UPDATE job SET tries = tries + 1, due = :due WHERE id = :id;
+
+-- Part of it is done; what is left is written down anew.
+reviseJob:
+UPDATE job SET work = :work, tries = tries + 1, due = :due WHERE id = :id;
+
+-- A connection came back: whatever was only waiting for one can start again.
+wake:
+UPDATE job SET due = 0 WHERE lane NOT LIKE 'limited:%';
+
+dropJob:
+DELETE FROM job WHERE id = :id;
+
+dropLane:
+DELETE FROM job WHERE lane = :lane;
+
+logSent:
+INSERT OR REPLACE INTO sent(person, sent_at, content, grp, created_at) VALUES (:person, :sent_at, :content, :grp, :created_at);
+
+sentTo:
+SELECT content, grp FROM sent WHERE person = :person AND sent_at = :sent_at;
+
+forgetSent:
+DELETE FROM sent WHERE created_at < :before;

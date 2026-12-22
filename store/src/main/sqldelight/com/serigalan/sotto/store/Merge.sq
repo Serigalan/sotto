@@ -1,0 +1,33 @@
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- Two rows of one person become one. Where both have an entry, the one already there stays.
+
+giveChat:
+UPDATE chat SET person = :into WHERE id = :chat;
+
+moveMessages:
+UPDATE message SET chat = :into WHERE chat = :chat;
+
+dropChat:
+DELETE FROM chat WHERE id = :id;
+
+moveAuthor:
+UPDATE message SET author = :into WHERE author = :person;
+
+moveReactions:
+UPDATE OR IGNORE reaction SET person = :into WHERE person = :person;
+
+moveDeliveries:
+UPDATE OR IGNORE delivery SET person = :into WHERE person = :person;
+
+moveVotes:
+UPDATE OR IGNORE vote SET person = :into WHERE person = :person;
+
+moveMembers:
+UPDATE OR IGNORE member SET person = :into WHERE person = :person;
+
+moveInviter:
+UPDATE grp SET invited_by = :into WHERE invited_by = :person;
+
+moveAdder:
+UPDATE member SET added_by = :into WHERE added_by = :person;

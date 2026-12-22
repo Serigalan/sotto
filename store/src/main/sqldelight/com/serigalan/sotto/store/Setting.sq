@@ -1,0 +1,19 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The account and the choices of the user, one value under each name.
+CREATE TABLE setting (
+  name TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+all:
+SELECT * FROM setting;
+
+find:
+SELECT value FROM setting WHERE name = :name;
+
+put:
+INSERT OR REPLACE INTO setting(name, value) VALUES (:name, :value);
+
+drop:
+DELETE FROM setting WHERE name = :name;

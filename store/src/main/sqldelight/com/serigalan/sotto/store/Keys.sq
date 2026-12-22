@@ -1,0 +1,143 @@
+-- SPDX-License-Identifier: Apache-2.0
+import com.serigalan.sotto.model.KeyKind;
+import com.serigalan.sotto.model.Owner;
+import kotlin.Boolean;
+
+-- The state of the Signal protocol. An account has two identities, one for its ACI and one for its phone number
+-- (PNI); every row belongs to one of them. The records are libsignal's own format.
+CREATE TABLE identity (
+  owner TEXT AS Owner NOT NULL,
+  address TEXT NOT NULL,
+  key BLOB NOT NULL,
+  since INTEGER NOT NULL,
+  -- False after a key changed, until the user or a new message to them accepts it.
+  approved INTEGER AS Boolean NOT NULL,
+  PRIMARY KEY (owner, address)
+);
+
+CREATE TABLE session (
+  owner TEXT AS Owner NOT NULL,
+  address TEXT NOT NULL,
+  device INTEGER NOT NULL,
+  record BLOB NOT NULL,
+  PRIMARY KEY (owner, address, device)
+);
+
+CREATE TABLE prekey (
+  owner TEXT AS Owner NOT NULL,
+  kind TEXT AS KeyKind NOT NULL,
+  id INTEGER NOT NULL,
+  record BLOB NOT NULL,
+  created_at INTEGER NOT NULL,
+  -- Set once a newer key took over; messages under way may still need it for a while.
+  retired_at INTEGER,
+  PRIMARY KEY (owner, kind, id)
+);
+
+-- First messages seen under a last-resort key, so that none is accepted twice.
+CREATE TABLE used_key (
+  owner TEXT AS Owner NOT NULL,
+  kyber INTEGER NOT NULL,
+  signed INTEGER NOT NULL,
+  base BLOB NOT NULL,
+  PRIMARY KEY (owner, kyber, signed, base)
+);
+
+CREATE TABLE sender_key (
+  address TEXT NOT NULL,
+  device INTEGER NOT NULL,
+  distribution TEXT NOT NULL,
+  record BLOB NOT NULL,
+  PRIMARY KEY (address, device, distribution)
+);
+
+-- Devices that have been given our sender key of a group.
+CREATE TABLE sender_key_shared (
+  distribution TEXT NOT NULL,
+  address TEXT NOT NULL,
+  device INTEGER NOT NULL,
+  PRIMARY KEY (distribution, address, device)
+);
+
+identityOf:
+SELECT * FROM identity WHERE owner = :owner AND address = :address;
+
+putIdentity:
+INSERT OR REPLACE INTO identity(owner, address, key, since, approved) VALUES (:owner, :address, :key, :since, :approved);
+
+approve:
+UPDATE identity SET approved = 1 WHERE address = :address;
+
+session:
+SELECT record FROM session WHERE owner = :owner AND address = :address AND device = :device;
+
+putSession:
+INSERT OR REPLACE INTO session(owner, address, device, record) VALUES (:owner, :address, :device, :record);
+
+devices:
+SELECT device FROM session WHERE owner = :owner AND address = :address ORDER BY device;
+
+dropSession:
+DELETE FROM session WHERE owner = :owner AND address = :address AND device = :device;
+
+dropSessions:
+DELETE FROM session WHERE owner = :owner AND address = :address;
+
+prekey:
+SELECT record FROM prekey WHERE owner = :owner AND kind = :kind AND id = :id;
+
+prekeys:
+SELECT * FROM prekey WHERE owner = :owner AND kind = :kind ORDER BY created_at DESC, id DESC;
+
+putPrekey:
+INSERT OR REPLACE INTO prekey(owner, kind, id, record, created_at) VALUES (:owner, :kind, :id, :record, :created_at);
+
+retirePrekeys:
+UPDATE prekey SET retired_at = :at WHERE owner = :owner AND kind = :kind AND id != :keep AND retired_at IS NULL;
+
+dropRetired:
+DELETE FROM prekey WHERE retired_at < :before;
+
+dropPrekey:
+DELETE FROM prekey WHERE owner = :owner AND kind = :kind AND id = :id;
+
+wasUsed:
+SELECT COUNT(*) FROM used_key WHERE owner = :owner AND kyber = :kyber AND signed = :signed AND base = :base;
+
+use:
+INSERT INTO used_key(owner, kyber, signed, base) VALUES (:owner, :kyber, :signed, :base);
+
+senderKey:
+SELECT record FROM sender_key WHERE address = :address AND device = :device AND distribution = :distribution;
+
+putSenderKey:
+INSERT OR REPLACE INTO sender_key(address, device, distribution, record) VALUES (:address, :device, :distribution, :record);
+
+sharedWith:
+SELECT address, device FROM sender_key_shared WHERE distribution = :distribution;
+
+share:
+INSERT OR IGNORE INTO sender_key_shared(distribution, address, device) VALUES (:distribution, :address, :device);
+
+unshareDevice:
+DELETE FROM sender_key_shared WHERE address = :address AND device = :device;
+
+unshareAddress:
+DELETE FROM sender_key_shared WHERE address = :address;
+
+unshareAll:
+DELETE FROM sender_key_shared WHERE distribution = :distribution;
+
+-- Linked anew: nothing of the old device's keys is of use.
+clearIdentities:
+DELETE FROM identity;
+clearSessions:
+DELETE FROM session;
+clearPrekeys:
+DELETE FROM prekey;
+clearUsed:
+DELETE FROM used_key;
+clearSenderKeys:
+DELETE FROM sender_key;
+clearShared:
+DELETE FROM sender_key_shared;

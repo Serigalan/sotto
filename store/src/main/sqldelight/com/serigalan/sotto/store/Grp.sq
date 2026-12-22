@@ -1,0 +1,94 @@
+-- SPDX-License-Identifier: Apache-2.0
+import com.serigalan.sotto.model.Role;
+import com.serigalan.sotto.model.Standing;
+import kotlin.Boolean;
+
+-- Groups, named by the identifier that follows from their master key.
+CREATE TABLE grp (
+  id TEXT NOT NULL PRIMARY KEY,
+  master_key BLOB NOT NULL,
+  -- -1 until the group was read from the server once.
+  revision INTEGER NOT NULL DEFAULT -1,
+  title TEXT NOT NULL DEFAULT '',
+  about TEXT NOT NULL DEFAULT '',
+  only_admins_write INTEGER AS Boolean NOT NULL DEFAULT 0,
+  -- Whether only admins may change the name and the like, or add people.
+  admins_edit INTEGER AS Boolean NOT NULL DEFAULT 0,
+  admins_add INTEGER AS Boolean NOT NULL DEFAULT 0,
+  link_password BLOB,
+  link_open INTEGER AS Boolean NOT NULL DEFAULT 0,
+  link_asks INTEGER AS Boolean NOT NULL DEFAULT 0,
+  standing TEXT AS Standing NOT NULL,
+  invited_by INTEGER REFERENCES person(id),
+  blocked INTEGER AS Boolean NOT NULL DEFAULT 0,
+  -- Our own sender key for the group, and since when it is in use.
+  distribution TEXT,
+  distribution_at INTEGER NOT NULL DEFAULT 0,
+  -- Lets one message go to all members at once; from the server, for a day or two.
+  endorsements BLOB,
+  endorsed_until INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE member (
+  grp TEXT NOT NULL REFERENCES grp(id) ON DELETE CASCADE,
+  person INTEGER NOT NULL REFERENCES person(id),
+  role TEXT AS Role NOT NULL,
+  added_by INTEGER REFERENCES person(id),
+  at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (grp, person)
+);
+
+byId:
+SELECT * FROM grp WHERE id = :id;
+
+add:
+INSERT OR IGNORE INTO grp(id, master_key, standing) VALUES (:id, :master_key, :standing);
+
+setState:
+UPDATE grp SET revision = :revision, title = :title, about = :about, only_admins_write = :only_admins_write,
+  admins_edit = :admins_edit, admins_add = :admins_add, link_password = :link_password, link_open = :link_open,
+  link_asks = :link_asks, standing = :standing, invited_by = :invited_by
+WHERE id = :id;
+
+setStanding:
+UPDATE grp SET standing = :standing WHERE id = :id;
+
+setBlocked:
+UPDATE grp SET blocked = :blocked WHERE id = :id;
+
+setDistribution:
+UPDATE grp SET distribution = :distribution, distribution_at = :at WHERE id = :id;
+
+setEndorsements:
+UPDATE grp SET endorsements = :endorsements, endorsed_until = :until WHERE id = :id;
+
+-- To be read from the server again: a message named a newer revision, or it was never read.
+unread:
+SELECT id FROM grp WHERE revision < 0;
+
+forget:
+UPDATE grp SET revision = -1 WHERE id = :id;
+
+clearMembers:
+DELETE FROM member WHERE grp = :grp;
+
+putMember:
+INSERT OR REPLACE INTO member(grp, person, role, added_by, at) VALUES (:grp, :person, :role, :added_by, :at);
+
+dropMember:
+DELETE FROM member WHERE grp = :grp AND person = :person;
+
+members:
+SELECT m.person, m.role, m.added_by, m.at, c.name, p.aci
+FROM member m JOIN called c ON c.person = m.person JOIN person p ON p.id = m.person
+WHERE m.grp = :grp
+ORDER BY c.name COLLATE NOCASE;
+
+groupsOf:
+SELECT m.grp, g.title FROM member m JOIN grp g ON g.id = m.grp WHERE m.person = :person AND g.standing IN ('MEMBER', 'ADMIN');
+
+roleOf:
+SELECT role FROM member WHERE grp = :grp AND person = :person;
+
+blocked:
+SELECT id FROM grp WHERE blocked = 1;

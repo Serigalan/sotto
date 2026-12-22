@@ -1,0 +1,60 @@
+# Architecture
+
+## Modules
+
+```
+app ── ui ── kompakt-kit
+ │
+ ├──── core ── store
+ │      ▲  ▲
+ ├── signal └── calls
+ │    │           │
+ │  protos,     RingRTC
+ │  libsignal
+```
+
+| Module | What it does | What it must not know |
+| --- | --- | --- |
+| `app` | Start, navigation, the background service, notifications, the key of the database. The only one that knows all others. | RingRTC, the wire format |
+| `ui` | Every screen, made with the Kompakt Kit. A screen gets a state and reports what was tapped. | everything but the kit |
+| `core` | What happens: filing what arrives, sending, work that is done later or again. | Android, libsignal |
+| `store` | The database (SQLDelight) and the model of what is kept in it. | Android, libsignal |
+| `signal` | The only door to libsignal: connection, encryption, groups, profiles, files, backups. Turns `core`'s `Content` into the wire format and back. | Android |
+| `calls` | Calls with RingRTC. | libsignal |
+| `protos` | Signal's wire format, unchanged and under its own licence (AGPL-3.0). | |
+
+`./gradlew rules` checks these boundaries, that every file names its licence, and that no file grows beyond 500
+lines. `store`, `core` and `signal` run without Android, so their tests need neither a phone nor an emulator.
+
+## How a message arrives
+
+1. The envelope is written to the inbox.
+2. Only then the server is told that it arrived, and forgets it.
+3. In **one transaction** it is opened, what is in it is filed, and it is taken out of the inbox. The state of the
+   encryption is in the same database, so if the app ends in between, all of it is taken back and done again.
+4. After that the rest of the app hears of it: the screen, a notification, a receipt.
+
+## How something is sent
+
+What the user does is written down together with a piece of **work** (`Work`), again in one transaction. `Jobs`
+does the work once there is a connection. Work of one lane, such as one chat, is done in order; lanes run side by
+side. What fails is tried again with growing pauses, or after the time Signal asks for. Uploads, downloads,
+profiles, groups and the account's storage go the same way, so there is one place that knows about trying again.
+
+A message counts as sent once it reached everyone; for each recipient it is kept how it fared. The state of the
+encryption is saved before anything encrypted with it leaves the phone.
+
+## What is kept, and how
+
+- The database is encrypted with SQLCipher. Its key is random and wrapped by the Android Keystore.
+- Files lie encrypted in the form Signal's local backups use for media, each with a key of its own, so that a
+  backup copies files instead of encrypting them again.
+- Nothing is stored in the words of the interface. An event is kept as what happened (`Event`) and put into words
+  when it is shown, so the language can change at any time.
+- People are rows of their own; messages, mentions and reactions refer to them, so a new name shows everywhere.
+
+## Screens
+
+All of them come from the [Kompakt Kit](https://github.com/Serigalan/kompakt-kit). Lists and menus show exactly
+**six rows to a page**, all equally high, and the page is filled. Menus have no headings between their rows: what
+belongs together gets a page of its own.
