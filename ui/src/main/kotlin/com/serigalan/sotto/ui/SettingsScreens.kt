@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import com.serigalan.kompakt.kit.EmptyState
 import com.serigalan.kompakt.kit.EntryRow
 import com.serigalan.kompakt.kit.KitType
 import com.serigalan.kompakt.kit.MenuRow
 import com.serigalan.kompakt.kit.PageText
 import com.serigalan.kompakt.kit.PagedList
+import com.serigalan.kompakt.kit.SecondaryButton
 import com.serigalan.kompakt.kit.VolumeKeys
 import com.serigalan.kompakt.kit.rememberPagedState
 
@@ -132,11 +137,34 @@ private fun labelOf(keys: VolumeKeys): Int = when (keys) {
     VolumeKeys.UP_FORWARD -> R.string.down_is_up
 }
 
+/** What the volume keys do. [catchers] are apps that may keep them for themselves. */
 @Composable
-fun VolumeKeysScreen(chosen: VolumeKeys, onBack: () -> Unit, onChoose: (VolumeKeys) -> Unit) {
+fun VolumeKeysScreen(chosen: VolumeKeys, catchers: List<String>, onBack: () -> Unit, onChoose: (VolumeKeys) -> Unit, onTrouble: () -> Unit) {
     Screen(stringResource(R.string.volume_keys), onBack) {
         val labels = listOf(VolumeKeys.OFF, VolumeKeys.DOWN_FORWARD, VolumeKeys.UP_FORWARD).map { it to stringResource(labelOf(it)) }
-        Menu { for ((keys, label) in labels) choice(label, keys == chosen) { onChoose(keys) } }
+        val because = if (catchers.isEmpty()) null else stringResource(R.string.keys_because_of, catchers.joinToString())
+        Menu {
+            for ((keys, label) in labels) choice(label, keys == chosen) { onChoose(keys) }
+            page(R.string.keys_trouble, because, onTrouble)
+        }
+    }
+}
+
+/** Why the volume keys may do nothing here, and the way to where that can be changed. */
+@Composable
+fun KeysTroubleScreen(catchers: List<String>, onBack: () -> Unit, onSettings: () -> Unit) {
+    Screen(stringResource(R.string.volume_keys), onBack, foot = {
+        SecondaryButton(stringResource(R.string.accessibility), onSettings, Modifier.fillMaxWidth().padding(16.dp))
+    }) {
+        PagedList(rememberPagedState()) {
+            PageText(AnnotatedString(stringResource(R.string.keys_trouble_text)), KitType.BodySmall)
+            if (catchers.isEmpty()) PageText(AnnotatedString(stringResource(R.string.keys_no_catchers)), KitType.BodySmall)
+            else {
+                PageText(AnnotatedString(stringResource(R.string.keys_catchers, catchers.joinToString())), KitType.LabelSmall)
+                PageText(AnnotatedString(stringResource(R.string.keys_catchers_fix)), KitType.BodySmall)
+            }
+            PageText(AnnotatedString(stringResource(R.string.keys_in_use)), KitType.BodySmall)
+        }
     }
 }
 

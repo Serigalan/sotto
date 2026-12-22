@@ -209,6 +209,7 @@ internal class SignalCloud(
             val archive = ArchiveFile(file.length() - start, { file.inputStream().also { it.channel.position(start) } }, MessageBackupKey(own.key, own.key.deriveBackupId(own.aci), secret.token))
             if (!power.awake { archive.isGenuine() }) return RestoreResult.Not.DAMAGED
             val messages = restorer.read(archive) { step(RestoreStep.Messages(it)) }
+            restorer.fetchFiles()
             store.write { this[CHAIN] = Bytes(secret.next) }
             return RestoreResult.Done(messages, 0)
         } catch (_: IOException) {

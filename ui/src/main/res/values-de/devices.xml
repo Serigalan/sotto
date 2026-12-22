@@ -35,4 +35,10 @@
     <string name="camera_off">Sotto darf die Kamera nicht benutzen. Du kannst auch ein Bild des Codes wählen.</string>
     <string name="no_camera">Die Kamera ist gerade nicht verfügbar. Du kannst auch ein Bild des Codes wählen.</string>
     <string name="no_code_in_picture">In diesem Bild ist kein Code zu sehen</string>
+    <string name="scan">Scannen</string>
+    <string name="scan_code">Code scannen</string>
+    <string name="no_signal_code">Das ist kein Code von Signal.</string>
+    <string name="safety_same">Die Nummern stimmen überein</string>
+    <string name="safety_differs">Die Nummern stimmen nicht überein</string>
+    <string name="safety_no_code">Das ist kein Code zum Vergleichen</string>
 </resources>

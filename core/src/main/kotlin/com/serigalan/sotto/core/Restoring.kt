@@ -87,3 +87,10 @@ fun SottoDb.restore(chat: Long, author: Long, event: Event, at: Long, unread: Bo
     addEvent(chat, author, event, at, now, unread)
     return true
 }
+
+/** Signal keeps files for 45 days. So those of the last weeks of a history are fetched right away, before it is too late. */
+fun SottoDb.fetchRecentFiles(now: Long) {
+    for (file in attachmentQueries.offeredSince(LOAD_AT_ONCE, now - KEPT_BY_SIGNAL).executeAsList()) todo(Work.LoadFile(file), now, once = true)
+}
+
+private const val KEPT_BY_SIGNAL = 45 * 24 * 3_600_000L

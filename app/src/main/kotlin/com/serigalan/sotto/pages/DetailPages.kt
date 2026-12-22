@@ -204,7 +204,7 @@ class MemberPage(parts: Parts, private val group: String, private val person: Lo
     private val changes = GroupChanges(parts, scope, group)
     private val now = combine(
         parts.live(Table.PERSON, Table.MEMBER) { words -> Names(this, words).of(person) to (grpQueries.roleOf(group, person).executeAsOneOrNull() == Role.ADMIN) }, changes.pending,
-    ) { (name, admin), pending -> name to ((pending as? GroupEdit.SetAdmin)?.admin ?: admin) }.held()
+    ) { (name, admin), pending -> name to (pending.last<GroupEdit.SetAdmin>()?.admin ?: admin) }.held()
 
     override suspend fun ready() {
         now.filterNotNull().first()
@@ -238,16 +238,32 @@ class SafetyNumberPage(parts: Parts, private val person: Long) : Page(parts) {
         someone.filterNotNull().first()
     }
 
+    /** Our code for the other phone to scan, and from there the way to scan theirs. It holds bytes, which a QR code takes as letters of the first 256 signs. */
+    private fun showCode(name: String, number: SafetyNumber) = nav.open(
+        CodePage(parts, parts.words.text(R.string.safety_code), name, number.code.array.toString(Charsets.ISO_8859_1), bytes = true, parts.words.text(R.string.scan)) {
+            nav.open(ScanPage(parts, parts.words.text(R.string.scan_code), onCode = ::compare))
+        },
+    )
+
+    private suspend fun compare(code: String): String? = when (parts.safety.compare(person, code.toByteArray(Charsets.ISO_8859_1))) {
+        true -> {
+            parts.engine.chatting.setVerified(person, true)
+            nav.say(parts.words.text(R.string.safety_same))
+            nav.backTo(this)
+            null
+        }
+        false -> parts.words.text(R.string.safety_differs)
+        null -> parts.words.text(R.string.safety_no_code)
+    }
+
     @Composable
     override fun Show() {
         val who by someone.collectAsStateWithLifecycle()
         val found by looked.collectAsStateWithLifecycle()
         val (name, verified) = who ?: return
         val shown = (found ?: return).number
-        SafetyNumberScreen(
-            SafetyUi(name, shown?.digits, verified), { nav.back() },
-            // The code holds bytes, which a QR code takes as letters of the first 256 signs.
-            { shown?.let { nav.open(CodePage(parts, parts.words.text(R.string.safety_code), name, it.code.array.toString(Charsets.ISO_8859_1), bytes = true)) } },
-        ) { on -> parts.app.scope.launch { parts.engine.chatting.setVerified(person, on) } }
+        SafetyNumberScreen(SafetyUi(name, shown?.digits, verified), { nav.back() }, { shown?.let { showCode(name, it) } }) { on ->
+            parts.app.scope.launch { parts.engine.chatting.setVerified(person, on) }
+        }
     }
 }

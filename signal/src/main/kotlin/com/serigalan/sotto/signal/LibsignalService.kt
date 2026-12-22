@@ -16,6 +16,7 @@ import org.signal.libsignal.internal.CompletableFuture
 import org.signal.libsignal.internal.await
 import org.signal.libsignal.metadata.certificate.SenderCertificate
 import org.signal.libsignal.net.AuthCredentialsService
+import org.signal.libsignal.net.AuthAccountsService
 import org.signal.libsignal.net.AuthDevicesService
 import org.signal.libsignal.net.AuthKeysService
 import org.signal.libsignal.net.AuthMessagesService
@@ -42,6 +43,7 @@ import org.signal.libsignal.net.RetryLaterException
 import org.signal.libsignal.net.ServiceIdNotFoundException
 import org.signal.libsignal.net.SetProfileException
 import org.signal.libsignal.net.SingleOutboundMessage
+import org.signal.libsignal.net.SvrKey
 import org.signal.libsignal.net.UnauthKeysService
 import org.signal.libsignal.net.UnauthMessagesService
 import org.signal.libsignal.net.UnauthProfileAuthorization
@@ -176,6 +178,8 @@ internal class LibsignalService(
         if (reply !is Reply.Ok) return reply
         return ours { AuthKeysService(it).setLastResortKemPreKey(kind, PublicKemPreKey(lastResort)) }.reply { }
     }
+
+    override suspend fun leaveRecovery(key: SvrKey): Reply<Unit> = ours { AuthAccountsService(it).setRegistrationRecoveryPassword(key) }.reply { }
 
     override suspend fun ownDevices(): Reply<List<Int>> {
         val own = store.read { this[Account.DEVICE]!!.toInt() }

@@ -198,10 +198,15 @@ internal class MainDevice(
         if (name.isNullOrEmpty()) return Reply.Ok(Unit)
         return try {
             val username = Username(name)
-            service.reserveUsername(listOf(username)).or { return it }
-            // The link to it is to go on working for whoever has it.
+            // The link to it is to go on working for whoever has it. So it is simply taken again: whoever asks for it
+            // to be kept first, as one does with a new name, gets a new link.
             val new = username.generateLink(link?.array?.takeIf { it.size == StorageRecords.LINK }?.copyOf(32))
-            val handle = service.takeUsername(username, new.encryptedUsername).or { return it }
+            var taken = service.takeUsername(username, new.encryptedUsername)
+            if (taken is Reply.No) {
+                service.reserveUsername(listOf(username)).or { return it }
+                taken = service.takeUsername(username, new.encryptedUsername)
+            }
+            val handle = taken.or { return it }
             val now = Bytes(UsernameLinks.write(new.entropy, handle))
             if (now != link) store.write { changedUsername(clock.now(), name, now) }
             Reply.Ok(Unit)
@@ -210,7 +215,21 @@ internal class MainDevice(
         }
     }
 
+    /**
+     * Leaves with Signal, now and then, what the account can be registered with once more: it does not keep it for good.
+     * To be called often, by the main device and by others.
+     */
+    suspend fun keepRecoverable(): Reply<Unit> {
+        val pool = store.read { if (isMain && (this[RECOVERABLE_AT] ?: 0) < clock.now() - SELDOM) this[Account.POOL]?.takeIf(AccountEntropyPool::isValid) else null } ?: return Reply.Ok(Unit)
+        val reply = service.leaveRecovery(SvrKey(AccountEntropyPool.deriveSvrKey(pool)))
+        if (reply is Reply.Ok) store.write { this[RECOVERABLE_AT] = clock.now() }
+        return reply
+    }
+
     private companion object {
+        val RECOVERABLE_AT = Key.number("signal.main.recoverable")
+        const val SELDOM = 14 * 24 * 3_600_000L
+
         /** The device that is being registered, until the server has answered. */
         val UNDER_WAY = Key.text("signal.main.under.way")
         val FORGOTTEN = Key.text("signal.main.profile")

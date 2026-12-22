@@ -30,6 +30,7 @@ import com.serigalan.sotto.core.set
 import com.serigalan.sotto.device.ChosenFolder
 import com.serigalan.sotto.device.CodeScanner
 import com.serigalan.sotto.device.Look
+import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.store.SottoDb
 import java.io.File
 import java.io.IOException
@@ -216,6 +217,39 @@ class BackupTest : WholeApp() {
         shot("k7-link")
         rule.onNodeWithText("Koppeln").performClick()
         waitFor("Tablet")
+    }
+
+    private fun see(code: String) {
+        until { test.seen.subscriptionCount.value > 0 }
+        test.seen.tryEmit(Look.Code(code))
+    }
+
+    @Test fun codesAreScannedToCompareAndToFind() {
+        shadowOf(rule.activity.application as App).grantPermissions(Manifest.permission.CAMERA)
+        waitFor("Ada Lovelace")
+        write { keysQueries.putIdentity(Owner.ACI, TestApp.ADA, ByteArray(33) { 5 }, 1, true) }
+        tap("Ada Lovelace")
+        waitFor("Neue Nachrichten")
+        tapOn("Details")
+        tap("Sicherheitsnummer")
+        tap("Code zum Vergleichen")
+        tap("Scannen")
+        waitFor("Halte die Kamera")
+        see("whatever it says")
+        waitFor("Die Nummern stimmen überein")
+        waitFor("Verifiziert")
+        until { read { personQueries.byAci(TestApp.ADA).executeAsOne().verified } }
+        // As long as it is there, the notice covers the last row of every page.
+        rule.waitUntilDoesNotExist(hasText("Die Nummern stimmen überein"), LONG)
+        repeat(3) { tapOn("Zurück"); rule.waitForIdle() }
+        waitFor("Lesekreis")
+        tapOn("Erstellen")
+        tap("Code scannen")
+        waitFor("Halte die Kamera")
+        see("https://example.org")
+        waitFor("Das ist kein Code von Signal.")
+        see("https://signal.group/#chor")
+        waitFor("Wir singen dienstags.")
     }
 
     /** With the real thing behind it: Signal's format in a folder that is only reached through another app. */

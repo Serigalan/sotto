@@ -59,8 +59,13 @@ internal class FakeSignal(private val clock: Clock) {
         val devices = LinkedHashMap<Int, Device>()
         var profile = Profile("", "", "", "", null, null, null, emptyList())
         var hasProfile = true
+        var recovery: ByteArray? = null
+
+        /** Signal keeps a username for a while for whoever comes back, and with it the link. */
+        var formerly: Pair<Username, UUID>? = null
         var username: Username? = null
         var usernameLink: Pair<UUID, ByteArray>? = null
+        var reserved: Username? = null
 
         /** What stands for the phone number, with keys of its own. */
         val pni = aci()
@@ -196,6 +201,11 @@ internal class FakeSignal(private val clock: Clock) {
             return Reply.Ok(Unit)
         }
 
+        override suspend fun leaveRecovery(key: org.signal.libsignal.net.SvrKey): Reply<Unit> {
+            own.recovery = key.deriveRegistrationRecoveryPassword()
+            return Reply.Ok(Unit)
+        }
+
         override suspend fun leaveLastingKeys(kind: ServiceId.Kind, signed: SignedPreKeyRecord, lastResort: KyberPreKeyRecord): Reply<Unit> {
             keys(kind).signed = signed
             keys(kind).lastResort = lastResort
@@ -229,11 +239,14 @@ internal class FakeSignal(private val clock: Clock) {
         }
 
         override suspend fun reserveUsername(names: List<Username>): Reply<Username> =
-            names.find { name -> accounts.values.none { it !== own && it.username?.hash == name.hash } }?.let { Reply.Ok(it) } ?: Reply.No(409)
+            names.find { name -> accounts.values.none { it !== own && it.username?.hash == name.hash } }?.let { own.reserved = it; Reply.Ok(it) } ?: Reply.No(409)
 
         override suspend fun takeUsername(name: Username, link: ByteArray): Reply<UUID> {
+            val formerly = own.formerly?.takeIf { it.first.hash == name.hash }
+            if (own.reserved?.hash != name.hash && formerly == null) return Reply.No(409)
             own.username = name
-            own.usernameLink = UUID.randomUUID() to link
+            own.usernameLink = (if (own.reserved == null && formerly != null) formerly.second else UUID.randomUUID()) to link
+            own.reserved = null
             return Reply.Ok(own.usernameLink!!.first)
         }
 

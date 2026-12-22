@@ -8,7 +8,7 @@
     <string name="no_account_yet">Noch kein Signal-Konto? Erstelle zuerst eines in der Signal-App.</string>
     <string name="not_by_signal">Sotto stammt nicht von Signal oder Mudita.</string>
     <string name="code_to_scan">Code zum Scannen mit Signal</string>
-    <string name="where_to_scan">In Signal: Einstellungen &gt; Gekoppelte Geräte &gt; Neues Gerät koppeln.</string>
+    <string name="where_to_scan">In Signal: Einstellungen &gt; Gekoppelte Geräte &gt; Neues Gerät koppeln.\nIn Sotto: Einstellungen &gt; Konto &gt; Gekoppelte Geräte.</string>
     <string name="connecting">Verbinde…</string>
     <string name="adding_device">Dieses Telefon wird deinem Konto hinzugefügt…</string>
     <string name="try_again">Erneut versuchen</string>

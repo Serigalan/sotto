@@ -60,6 +60,7 @@ internal class History(private val service: Service, private val files: Files, p
         }
         return try {
             restorer.read(archive) { show(HistoryStep.Reading(it)) }
+            restorer.fetchFiles()
             done()
         } catch (_: IOException) {
             done()

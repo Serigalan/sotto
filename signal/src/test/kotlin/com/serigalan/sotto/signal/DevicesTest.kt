@@ -80,6 +80,7 @@ class DevicesTest {
             account.devices.clear()
             account.hasProfile = false
             account.profile = Profile("", "", "", "", null, null, null, emptyList())
+            account.formerly = account.username?.let { it to account.usernameLink!!.first }
             account.username = null
             phone.became(1, new.registration)
             account.devices.getValue(1).keys.let { keys ->
@@ -109,6 +110,8 @@ class DevicesTest {
         val link = username.generateLink()
         old.account.profile = Profile("Emma", "Woodhouse", "liest", "📚", "https://cdn.signal.org/profiles/x", true, null, listOf("badge"))
         old.account.username = username
+        val handle = java.util.UUID.randomUUID()
+        old.account.usernameLink = handle to link.encryptedUsername
         phone.store.write {
             this[Account.POOL] = pool
             this[Account.USERNAME] = "emma.07"
@@ -143,6 +146,17 @@ class DevicesTest {
         assertEquals("emma.07", phone.account.username?.username)
         assertEquals("emma.07", Username.fromLink(Username.UsernameLink(link.entropy, phone.account.usernameLink!!.second)).username)
         assertArrayEquals(link.entropy, phone.store.read { this[Account.USERNAME_LINK]!!.array.copyOf(32) })
+        assertEquals(handle, phone.account.usernameLink!!.first)
+
+        // Now and then Signal gets what the account can be registered with again.
+        assertTrue(main.keepRecoverable() is Reply.Ok)
+        assertArrayEquals(key.deriveRegistrationRecoveryPassword(), phone.account.recovery)
+        phone.account.recovery = null
+        main.keepRecoverable()
+        assertNull(phone.account.recovery)
+        delay(15 * 86_400_000L)
+        main.keepRecoverable()
+        assertTrue(phone.account.recovery != null)
     }
 
     @Test fun aLostAnswerDoesNotLoseTheAccount() = runTest {

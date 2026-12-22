@@ -33,27 +33,29 @@ import kotlinx.coroutines.withContext
  * Looks for a QR code with the camera. What it says goes to [onCode], which leads on from there or answers why it is not
  * the right one. With [paste] it may also be copied from somewhere, as text.
  */
-class ScanPage(parts: Parts, private val title: String, private val paste: Boolean = false, private val onCode: (String) -> String?) : Page(parts) {
+class ScanPage(parts: Parts, private val title: String, private val paste: Boolean = false, private val onCode: suspend (String) -> String?) : Page(parts) {
     private val picture = MutableStateFlow<ImageBitmap?>(null)
     private val notice = MutableStateFlow<String?>(null)
     private val allowed = MutableStateFlow(false)
 
     /** The camera goes on seeing a code after it was refused; that is said once. */
     private var refused: String? = null
-    private var over = false
+    private var busy = false
 
     private fun take(code: String) {
-        if (over || code == refused) return
-        val wrong = onCode(code)
-        if (wrong == null) over = true else {
+        if (busy || code == refused) return
+        busy = true
+        scope.launch {
+            // The right one leads on from here, and nothing that comes after it counts.
+            val wrong = onCode(code) ?: return@launch
             refused = code
+            busy = false
             nav.say(wrong)
         }
     }
 
     private suspend fun look() {
         allowed.first { it }
-        over = false
         parts.look().collect { look ->
             when (look) {
                 is Look.Picture -> picture.value = look.bitmap.asImageBitmap()

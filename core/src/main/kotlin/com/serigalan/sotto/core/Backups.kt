@@ -142,7 +142,8 @@ private val NIGHT = 2..5
 fun SottoDb.backupPlan(place: BackupPlace, zone: ZoneId): BackupPlan {
     val keys = KEYS.getValue(place)
     val folder = this[keys.folder]
-    val on = this[keys.on] == true && (place == BackupPlace.CLOUD || folder != null)
+    // A phone that was the main device once may be linked again as another one.
+    val on = this[keys.on] == true && (if (place == BackupPlace.CLOUD) isMain else folder != null)
     val every = this[keys.every] ?: if (place == BackupPlace.CLOUD) BackupEvery.DAY else BackupEvery.WEEK
     val lastAt = this[keys.lastAt] ?: 0
     val trouble = this[keys.trouble]

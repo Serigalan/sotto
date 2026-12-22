@@ -16,7 +16,7 @@ import com.serigalan.kompakt.kit.rememberPagedState
 
 /** What the plus above the list of chats offers. */
 @Composable
-fun CreateScreen(onBack: () -> Unit, onContacts: () -> Unit, onUsername: () -> Unit, onNumber: () -> Unit, onGroup: () -> Unit, onLink: () -> Unit) {
+fun CreateScreen(onBack: () -> Unit, onContacts: () -> Unit, onUsername: () -> Unit, onNumber: () -> Unit, onGroup: () -> Unit, onLink: () -> Unit, onScan: () -> Unit) {
     Screen(stringResource(R.string.create), onBack) {
         Menu {
             page(R.string.contacts, onClick = onContacts)
@@ -24,6 +24,7 @@ fun CreateScreen(onBack: () -> Unit, onContacts: () -> Unit, onUsername: () -> U
             page(R.string.find_number, onClick = onNumber)
             page(R.string.new_group, onClick = onGroup)
             page(R.string.call_link_new, onClick = onLink)
+            page(R.string.scan_code, onClick = onScan)
         }
     }
 }

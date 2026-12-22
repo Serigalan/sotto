@@ -127,7 +127,7 @@ class AddMembersPage(parts: Parts, private val group: String) : Page(parts) {
         val picked by chosen.collectAsStateWithLifecycle()
         val pending by changes.pending.collectAsStateWithLifecycle()
         ChoosePeopleScreen(
-            parts.words.text(R.string.add_member), parts.words.text(R.string.add), all ?: return, picked, needed = true, busy = pending != null, text, { search.value = it },
+            parts.words.text(R.string.add_member), parts.words.text(R.string.add), all ?: return, picked, needed = true, busy = pending.isNotEmpty(), text, { search.value = it },
             { nav.back() }, { person, on -> chosen.update { if (on) it + person else it - person } }, { changes.start(GroupEdit.Add(picked.toList())) { nav.back() } },
         )
     }
@@ -146,7 +146,7 @@ class GroupSettingsPage(parts: Parts, private val group: String) : Page(parts) {
             )
         },
         changes.pending,
-    ) { ui, pending -> if (pending is GroupEdit.OnlyAdminsWrite) ui?.copy(onlyAdmins = pending.on) else ui }.held()
+    ) { ui, pending -> pending.last<GroupEdit.OnlyAdminsWrite>()?.let { ui?.copy(onlyAdmins = it.on) } ?: ui }.held()
 
     override suspend fun ready() {
         ui.filterNotNull().first()
@@ -204,7 +204,7 @@ class GroupLinkPage(parts: Parts, private val group: String) : Page(parts) {
 
     private val changes = GroupChanges(parts, scope, group)
     private val now = combine(parts.live(Table.GRP) { grpQueries.byId(group).executeAsOneOrNull() }, changes.pending) { row, pending ->
-        row?.let { Now(it.title, if (pending is GroupEdit.Link) GroupLinkUi(pending.open, pending.asks) else GroupLinkUi(it.link_open, it.link_asks)) }
+        row?.let { Now(it.title, pending.last<GroupEdit.Link>()?.run { GroupLinkUi(open, asks) } ?: GroupLinkUi(it.link_open, it.link_asks)) }
     }.held()
 
     override suspend fun ready() {
@@ -238,9 +238,12 @@ class GroupLinkPage(parts: Parts, private val group: String) : Page(parts) {
 }
 
 /** Something for another phone to scan. */
-class CodePage(parts: Parts, private val title: String, private val subtitle: String?, private val content: String, private val bytes: Boolean = false) : Page(parts) {
+class CodePage(
+    parts: Parts, private val title: String, private val subtitle: String?, private val content: String, private val bytes: Boolean = false,
+    private val button: String? = null, private val onButton: () -> Unit = {},
+) : Page(parts) {
     @Composable
-    override fun Show() = CodeScreen(title, subtitle, content, { nav.back() }, bytes)
+    override fun Show() = CodeScreen(title, subtitle, content, { nav.back() }, bytes, button, onButton)
 }
 
 internal fun Activity.shareText(text: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))

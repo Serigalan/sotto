@@ -8,7 +8,7 @@
     <string name="no_account_yet">No Signal account yet? Create one in the Signal app first.</string>
     <string name="not_by_signal">Sotto is not made by Signal or Mudita.</string>
     <string name="code_to_scan">Code to scan with Signal</string>
-    <string name="where_to_scan">In Signal: Settings &gt; Linked devices &gt; Link a new device.</string>
+    <string name="where_to_scan">In Signal: Settings &gt; Linked devices &gt; Link a new device.\nIn Sotto: Settings &gt; Account &gt; Linked devices.</string>
     <string name="connecting">Connecting…</string>
     <string name="adding_device">Adding this phone to your account…</string>
     <string name="try_again">Try again</string>

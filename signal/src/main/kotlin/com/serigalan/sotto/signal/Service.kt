@@ -5,6 +5,7 @@ import com.serigalan.sotto.core.How
 import java.util.UUID
 import org.signal.libsignal.metadata.certificate.SenderCertificate
 import org.signal.libsignal.net.Profile
+import org.signal.libsignal.net.SvrKey
 import org.signal.libsignal.protocol.IdentityKey
 import org.signal.libsignal.protocol.ServiceId
 import org.signal.libsignal.protocol.message.CiphertextMessage
@@ -102,6 +103,8 @@ internal interface Service {
     suspend fun certificate(): Reply<SenderCertificate>
     suspend fun keyCounts(kind: ServiceId.Kind): Reply<KeyCounts>
     suspend fun leaveKeys(kind: ServiceId.Kind, plain: List<PreKeyRecord>, quantum: List<KyberPreKeyRecord>): Reply<Unit>
+    /** Leaves what proves later on, together with the phone number, whose account it is. */
+    suspend fun leaveRecovery(key: SvrKey): Reply<Unit>
     suspend fun leaveLastingKeys(kind: ServiceId.Kind, signed: SignedPreKeyRecord, lastResort: KyberPreKeyRecord): Reply<Unit>
 
     /** The numbers of the account's other devices. */

@@ -159,6 +159,7 @@ internal class LocalBackups(
             if (!id.contentEquals(expected)) return@withContext RestoreResult.Not.OTHER_ACCOUNT
             val messages = restorer.read(archive) { step(RestoreStep.Messages(it)) }
             val files = backup.files?.let { fetch(it, step) } ?: 0
+            restorer.fetchFiles()
             RestoreResult.Done(messages, files)
         } catch (_: IOException) {
             RestoreResult.Not.DAMAGED

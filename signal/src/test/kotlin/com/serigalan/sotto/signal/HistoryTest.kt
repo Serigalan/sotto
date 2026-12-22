@@ -4,6 +4,7 @@ package com.serigalan.sotto.signal
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Outcome
+import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.model.AttachmentKind
@@ -227,6 +228,8 @@ class HistoryTest {
         assertNull(history.step.value)
         assertTrue(work.listFiles()!!.isEmpty())
         check(phone)
+        // Signal will not have the photo for much longer, so it is not left until somebody looks at it.
+        assertTrue(phone.store.read { wireQueries.heads().executeAsList().any { Work.of(it.work) is Work.LoadFile } })
 
         // Read once more, as after a break, nothing is doubled.
         phone.store.write { FromArchive(this, phone.clock.now()).let { reader -> frames(phone.aci).forEach(reader::take); assertEquals(0, reader.added) } }

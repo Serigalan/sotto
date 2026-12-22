@@ -4,6 +4,7 @@ package com.serigalan.sotto.pages
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import com.serigalan.sotto.core.isMain
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.device.Happened
 import com.serigalan.sotto.device.Journal
+import com.serigalan.sotto.device.keyCatchers
 import com.serigalan.sotto.store.Table
 import com.serigalan.sotto.ui.AboutScreen
 import com.serigalan.sotto.ui.AccountScreen
@@ -38,6 +40,7 @@ import com.serigalan.sotto.ui.ChatSettingsUi
 import com.serigalan.sotto.ui.ConnectionScreen
 import com.serigalan.sotto.ui.ConnectionUi
 import com.serigalan.sotto.ui.FactUi
+import com.serigalan.sotto.ui.KeysTroubleScreen
 import com.serigalan.sotto.ui.LogScreen
 import com.serigalan.sotto.ui.PrivacyScreen
 import com.serigalan.sotto.ui.PrivacyUi
@@ -200,7 +203,16 @@ class VolumeKeysPage(parts: Parts) : Page(parts) {
     @Composable
     override fun Show() {
         val now by parts.choices.collectAsStateWithLifecycle()
-        VolumeKeysScreen(now.keys, { nav.back() }) { parts.choose(Choices.KEYS, it) }
+        VolumeKeysScreen(now.keys, LocalContext.current.keyCatchers(), { nav.back() }, { parts.choose(Choices.KEYS, it) }) { nav.open(KeysTroublePage(parts)) }
+    }
+}
+
+/** For when the volume keys do nothing here, because another app keeps them. */
+class KeysTroublePage(parts: Parts) : Page(parts) {
+    @Composable
+    override fun Show() {
+        val activity = LocalContext.current as Activity
+        KeysTroubleScreen(activity.keyCatchers(), { nav.back() }) { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
     }
 }
 

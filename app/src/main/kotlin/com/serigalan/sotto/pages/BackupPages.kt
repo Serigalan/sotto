@@ -145,8 +145,8 @@ class BackupPage(parts: Parts, private val place: BackupPlace) : Page(parts) {
     }
 
     private fun chosen(uri: Uri) = later {
-        ChosenFolder.keep(parts.app, uri, plan.value?.folder)
-        parts.backups.setFolder(uri.toString())
+        if (ChosenFolder.keep(parts.app, uri, plan.value?.folder)) parts.backups.setFolder(uri.toString())
+        else nav.say(parts.words.text(R.string.backup_no_folder))
     }
 
     @Composable

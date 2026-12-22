@@ -2,15 +2,10 @@
 package com.serigalan.sotto.pages
 
 import android.app.Activity
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.serigalan.kompakt.kit.PrimaryButton
 import com.serigalan.kompakt.kit.rememberAsk
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
@@ -135,9 +130,7 @@ class UsernameCodePage(parts: Parts) : Page(parts) {
         val now by me.collectAsStateWithLifecycle()
         val link = now?.link ?: return
         val activity = LocalContext.current as Activity
-        CodeScreen(parts.words.text(R.string.username_code), now?.username, link, { nav.back() }, foot = {
-            PrimaryButton(parts.words.text(R.string.share_link), { activity.shareText(link) }, Modifier.fillMaxWidth().padding(16.dp))
-        })
+        CodeScreen(parts.words.text(R.string.username_code), now?.username, link, { nav.back() }, button = parts.words.text(R.string.share_link)) { activity.shareText(link) }
     }
 }
 

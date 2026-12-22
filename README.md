@@ -5,14 +5,16 @@ E Ink screen: black and white, calm, and turned a page at a time.
 
 Sotto is **unofficial**. It is not made, endorsed or supported by Signal or by Mudita.
 
-> This is a rewrite from the ground up and not finished yet. The app to use today is
-> [Serigalan/still](https://github.com/Serigalan/still), which is replaced by this one once it can do the same.
+> This is a rewrite from the ground up. Its tests say that it does what it is meant to, but it has hardly been used on a
+> real phone yet. The app to use today is [Serigalan/still](https://github.com/Serigalan/still), which is replaced by this
+> one once it has proved itself. How to move from there is in [docs/moving-in.md](docs/moving-in.md).
 
 ## How it is made
 
 One language, Kotlin, on top of the library Signal publishes for its own Android app. What each part does, and
 what it must not know about the others, is in [docs/architecture.md](docs/architecture.md). What Sotto is to do,
-and how far it is, is in [docs/features.md](docs/features.md).
+and how far it is, is in [docs/features.md](docs/features.md). How Signal itself works, as far as one has to know for that,
+is in [docs/signal.md](docs/signal.md).
 
 ## Building
 

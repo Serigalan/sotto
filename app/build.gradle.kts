@@ -26,8 +26,8 @@ android {
         minSdk = 31
         // The Kompakt runs Android 12.
         targetSdk = 31
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         ndk { abiFilters += "arm64-v8a" }
         manifestPlaceholders["label"] = setting("LABEL") ?: "Sotto"
         buildConfigField("String", "LIBSIGNAL", "\"${libs.versions.libsignal.get()}\"")

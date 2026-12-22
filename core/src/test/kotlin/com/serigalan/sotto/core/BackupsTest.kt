@@ -60,7 +60,7 @@ class BackupsTest {
         val metered = MutableStateFlow(false)
         private val start = at("2026-12-22T12:00")
         private val thread = StandardTestDispatcher(test.testScheduler)
-        private val store = Store(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { SottoDb.Schema.create(it) }, thread, thread)
+        val store = Store(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { SottoDb.Schema.create(it) }, thread, thread).also { it.db[Account.DEVICE] = MAIN_DEVICE }
         private val clock = Clock { start + test.currentTime }
         private val power = object : Power {
             override fun moment() = Unit
@@ -162,6 +162,10 @@ class BackupsTest {
         phone.result = BackupResult.Not(BackupTrouble.OFFLINE)
         assertEquals(BackupTrouble.OFFLINE, phone.backups.deleteCloud())
         assertTrue(phone.plan(BackupPlace.CLOUD).on)
+        // Only the main device has one.
+        phone.store.write { this[Account.DEVICE] = 2 }
+        assertTrue(!phone.plan(BackupPlace.CLOUD).on)
+        phone.store.write { this[Account.DEVICE] = MAIN_DEVICE }
         phone.result = BackupResult.Done(1)
         assertNull(phone.backups.deleteCloud())
         assertEquals(BackupPlan(on = false, BackupEvery.DAY, null, 2, 0, 0, null, null), phone.plan(BackupPlace.CLOUD))

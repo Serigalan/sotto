@@ -34,6 +34,16 @@ class CreatePage(parts: Parts) : Page(parts) {
         onNumber = { nav.open(FindNumberPage(parts)) },
         onGroup = { nav.open(NewGroupPage(parts)) },
         onLink = { nav.open(NewCallLinkPage(parts)) },
+        onScan = ::scan,
+    )
+
+    /** For the codes of people, groups and calls, which are all links. */
+    private fun scan() = nav.open(
+        ScanPage(parts, parts.words.text(R.string.scan_code)) { code ->
+            val page = pageOf(parts, code)
+            if (page != null) nav.open(page, replace = true)
+            if (page == null) parts.words.text(R.string.no_signal_code) else null
+        },
     )
 }
 

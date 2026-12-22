@@ -62,7 +62,7 @@ fun LinkScreen(ui: LinkUi, onBack: () -> Unit, onAgain: () -> Unit) {
         when (ui) {
             is LinkUi.Code -> Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 QrCode(ui.url, stringResource(R.string.code_to_scan), Modifier.fillMaxWidth().widthIn(max = 280.dp))
-                TextMMD(stringResource(R.string.where_to_scan), Modifier.padding(top = 16.dp), style = KitType.Body)
+                TextMMD(stringResource(R.string.where_to_scan), Modifier.padding(top = 16.dp), style = KitType.BodySmall)
             }
             LinkUi.Connecting -> Middle(stringResource(R.string.connecting))
             LinkUi.Adding -> Middle(stringResource(R.string.adding_device))

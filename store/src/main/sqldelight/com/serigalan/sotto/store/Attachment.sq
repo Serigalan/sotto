@@ -54,6 +54,11 @@ WHERE m.chat = :chat AND m.sent_at > :at AND a.kind = 'VOICE' AND a.state = 'HER
 offeredIn:
 SELECT a.id FROM attachment a JOIN message m ON m.id = a.message WHERE m.chat = :chat AND a.state = 'OFFERED' AND a.content_type = :type;
 
+-- What Signal may still have of messages since a time, the latest first. What is to be seen once waits until it is.
+offeredSince:
+SELECT a.id FROM attachment a JOIN message m ON m.id = a.message
+WHERE a.state = 'OFFERED' AND a.size <= :most AND m.sent_at > :since AND m.viewed IS NULL ORDER BY m.sent_at DESC, a.place;
+
 -- A text too long for a message comes as a file; it is no file of its own to whoever reads it.
 dropText:
 DELETE FROM attachment WHERE message = :message AND content_type = 'text/x-signal-plain';

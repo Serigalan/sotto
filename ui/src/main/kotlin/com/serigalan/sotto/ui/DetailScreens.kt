@@ -22,6 +22,7 @@ import com.serigalan.kompakt.kit.EntryRow
 import com.serigalan.kompakt.kit.Glyphs
 import com.serigalan.kompakt.kit.KitType
 import com.serigalan.kompakt.kit.MenuRow
+import com.serigalan.kompakt.kit.PrimaryButton
 import com.serigalan.kompakt.kit.RowList
 import com.serigalan.kompakt.kit.Rule
 import com.serigalan.kompakt.kit.SwitchRow
@@ -146,8 +147,8 @@ fun SafetyNumberScreen(ui: SafetyUi, onBack: () -> Unit, onCode: () -> Unit, onV
 
 /** A code for another phone to scan, as large as the page allows, and below it what else can be done with it. */
 @Composable
-fun CodeScreen(title: String, subtitle: String?, content: String, onBack: () -> Unit, bytes: Boolean = false, foot: (@Composable () -> Unit)? = null) {
-    Screen(title, onBack, subtitle, foot = foot) {
+fun CodeScreen(title: String, subtitle: String?, content: String, onBack: () -> Unit, bytes: Boolean = false, button: String? = null, onButton: () -> Unit = {}) {
+    Screen(title, onBack, subtitle, foot = { if (button != null) PrimaryButton(button, onButton, Modifier.fillMaxWidth().padding(16.dp)) }) {
         Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) { QrCode(content, title, Modifier.fillMaxSize(), bytes) }
     }
 }

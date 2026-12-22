@@ -160,9 +160,9 @@ class GalleryTest : ScreenTest() {
         shot("56-members") { MembersScreen(people, true, {}, {}, {}) }
         shot("57-member") { MemberScreen("Ada Lovelace", true, {}, {}, {}, {}) }
         shot("58-safety") { SafetyNumberScreen(SafetyUi("Ada Lovelace", "1234567890".repeat(6), false), {}, {}, {}) }
-        shot("58-safety-code") { CodeScreen("Code zum Vergleichen", "Ada Lovelace", "x".repeat(70), {}) }
+        shot("58-safety-code") { CodeScreen("Code zum Vergleichen", "Ada Lovelace", "x".repeat(70), {}, button = "Scannen") }
         shot("58-safety-none") { SafetyNumberScreen(SafetyUi("Ada Lovelace", null, false), {}, {}, {}) }
-        shot("59-create") { CreateScreen({}, {}, {}, {}, {}, {}) }
+        shot("59-create") { CreateScreen({}, {}, {}, {}, {}, {}, {}) }
         shot("59-find-username") { FindUsernameScreen("ada.42", SaveUi(trouble = "ada.42 nutzt Signal nicht."), {}, {}, {}) }
         shot("59-find-number") { FindNumberScreen("0151 5550100", COUNTRIES.first { it.region == "DE" }, SaveUi(), {}, {}, {}, {}) }
         shot("59-country") { CountryScreen(COUNTRIES.first { it.region == "DE" }, "", {}, {}, {}) }
@@ -246,7 +246,8 @@ class GalleryTest : ScreenTest() {
         shot("43-log") { LogScreen(listOf(FactUi("09:41", "Verbunden"), FactUi("09:40", "Netz gewechselt")), {}, {}) }
         shot("44-privacy") { PrivacyScreen(PrivacyUi(true, true, false, 2), {}, {}, {}, {}, {}) }
         shot("45-chat-settings") { ChatSettingsScreen(ChatSettingsUi(false, false, VolumeKeys.DOWN_FORWARD, true, true), {}, {}, {}, {}, {}) }
-        shot("46-volume-keys") { VolumeKeysScreen(VolumeKeys.DOWN_FORWARD, {}, {}) }
+        shot("46-volume-keys") { VolumeKeysScreen(VolumeKeys.DOWN_FORWARD, listOf("Tastenhelfer"), {}, {}, {}) }
+        shot("46-volume-keys-trouble") { KeysTroubleScreen(listOf("Tastenhelfer"), {}, {}) }
         shot("47-unread-settings") { UnreadSettingsScreen(true, false, {}, {}, {}) }
         shot("48-about") { AboutScreen("0.1.0", "libsignal 0.110.0", {}, {}, {}) }
         shot("49-licences") { LicencesScreen(listOf(FactUi("libsignal", "AGPL-3.0"), FactUi("Kompakt Kit", "Apache-2.0")), {}, {}) }

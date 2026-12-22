@@ -45,4 +45,12 @@
     <string name="signal_libraries">Signal libraries</string>
     <string name="source_code">Source code</string>
     <string name="licences">Licences</string>
+    <string name="keys_trouble">Scrolling doesn\'t work?</string>
+    <string name="keys_because_of">Because of %1$s?</string>
+    <string name="keys_trouble_text">Other apps can take the volume keys before Sotto does, for example to put shortcuts on them. Then a press shows the volume, and Sotto does not scroll.</string>
+    <string name="keys_catchers">These apps can take keys: %1$s</string>
+    <string name="keys_catchers_fix">Release the volume keys in that app, or turn its accessibility service off.</string>
+    <string name="keys_no_catchers">No app can take keys right now.</string>
+    <string name="keys_in_use">During a call and while a voice note plays, the keys always set the volume.</string>
+    <string name="accessibility">Accessibility settings</string>
 </resources>

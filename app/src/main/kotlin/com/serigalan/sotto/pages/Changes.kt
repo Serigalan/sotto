@@ -13,7 +13,10 @@ import com.serigalan.sotto.words.Words
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Why something did not work; null when it did. */
 internal fun GroupResult.trouble(words: Words): String? = when (this) {
@@ -77,17 +80,23 @@ internal class Saving(private val parts: Parts, private val scope: CoroutineScop
     }
 }
 
-/** Changes a group with one tap. While the server is asked, the page shows it as [pending]; if it does not work, the foot says why. */
+/**
+ * Changes a group with one tap. While the server is asked, the page shows it as [pending]; if it does not work, the foot
+ * says why. What is tapped in the meantime comes after it.
+ */
 internal class GroupChanges(private val parts: Parts, private val scope: CoroutineScope, private val group: String) {
-    val pending = MutableStateFlow<GroupEdit?>(null)
+    private val one = Mutex()
+    val pending = MutableStateFlow<List<GroupEdit>>(emptyList())
 
     fun start(edit: GroupEdit, done: suspend () -> Unit = {}) {
-        if (pending.value != null) return
-        pending.value = edit
+        pending.update { it + edit }
         scope.launch {
-            val trouble = parts.through { parts.groups.edit(group, edit) }.trouble(parts.words)
-            pending.value = null
+            val trouble = one.withLock { parts.through { parts.groups.edit(group, edit) } }.trouble(parts.words)
+            pending.update { it - edit }
             if (trouble == null) done() else parts.nav.say(trouble)
         }
     }
 }
+
+/** The last change of a kind that is under way, if there is one. */
+internal inline fun <reified E : GroupEdit> List<GroupEdit>.last(): E? = filterIsInstance<E>().lastOrNull()

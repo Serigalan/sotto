@@ -4,6 +4,7 @@ package com.serigalan.sotto
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
@@ -34,7 +35,13 @@ abstract class WholeApp {
 
     protected val parts get() = (rule.activity.application as App).let { (it.opening.value as App.Opening.Done).parts }
 
-    protected fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), LONG)
+    /** If it does not come, a picture tells what was there instead. */
+    protected fun waitFor(text: String) = try {
+        rule.waitUntilAtLeastOneExists(hasText(text, substring = true), LONG)
+    } catch (e: ComposeTimeoutException) {
+        shot("failed-" + text.filter(Char::isLetterOrDigit))
+        throw e
+    }
 
     protected fun tap(text: String) {
         waitFor(text)

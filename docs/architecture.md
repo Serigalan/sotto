@@ -105,6 +105,37 @@ that stays open.
 A call with a link (`CallLinks`) is known to Signal's servers only by what follows from the key in the link. Its name and
 who has to be let in are kept there, encrypted; the list of our links is shared between our devices like contacts are.
 
+## Histories and backups
+
+A history in Signal's own format has three uses: a new device takes over the messages of the main one with it, the main
+device hands them on that way, and every backup is one. `ToArchive` turns the database into its entries, `FromArchive` is
+the way back; what is here already is left alone, so a history can be read again after a break, or into a phone that is in
+use. `Archiver` has Signal's own library look at every entry before it is written. One it does not agree with is left out
+and counted, because other apps would refuse the whole file for it. Not kept here, and so missing in a history written by
+Sotto, are stickers, payments and gifts, and what a message said before it was edited.
+
+Backups come in two kinds, behind two interfaces in `core`:
+
+- **In a folder** (`LocalBackups`), laid out as Signal's app for Android does it, so that each can read those of the
+  other. The files of messages lie beside the history and are only copied. Of the backups in a folder only those written
+  by Sotto are ever removed; an empty file named `sotto` tells them from others.
+- **With Signal** (`SignalCloud`), without files, and only from the main device. The server does not learn whose it is. A
+  secret from a vault that changes with every backup goes into the key, so an old one that somebody got hold of cannot be
+  opened later on, not even with the recovery key.
+
+`Backups` in `core` decides when one is written: at night, and with Signal over Wi-Fi if possible. A folder is an interface
+too (`Folder`), so all of this is tested with real files; on the phone Android's picker is behind it (`ChosenFolder`).
+
+## The main device
+
+An account has one main device and others linked to it. Whoever has the recovery key may register the account anew, without
+a code by text message; that is how a linked Sotto becomes the main device (`MainDevice`). The keys of the account stay the
+same, so nobody's safety number changes, but all other devices are gone then, and Signal forgets the profile, which is told
+again right after. The new keys are written down before the request: if its answer gets lost, it is asked again with the
+same ones once the connection finds out that the old device is no longer known.
+
+`OtherDevices` lets others in, hands them the history, answers what they ask for and shows them out.
+
 ## Staying connected
 
 The Kompakt has no push service. `ConnectionService` keeps the app alive while it is linked, and `Connection` asks

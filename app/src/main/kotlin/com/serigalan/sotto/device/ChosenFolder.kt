@@ -65,15 +65,20 @@ class ChosenFolder private constructor(private val resolver: ContentResolver, pr
             chosen
         }
 
-        /** Asks Android to let Sotto use the folder from now on, and gives back the one [before]. */
-        fun keep(context: Context, chosen: Uri, before: String?) {
+        /** Asks Android to let Sotto use the folder from now on, and gives back the one [before]. False when it may only be used this once. */
+        fun keep(context: Context, chosen: Uri, before: String?): Boolean {
             val resolver = context.contentResolver
-            resolver.takePersistableUriPermission(chosen, BOTH)
+            try {
+                resolver.takePersistableUriPermission(chosen, BOTH)
+            } catch (_: SecurityException) {
+                return false
+            }
             if (before != null && before != chosen.toString()) try {
                 resolver.releasePersistableUriPermission(Uri.parse(before), BOTH)
             } catch (_: SecurityException) {
                 // It was taken back already.
             }
+            return true
         }
 
         private const val BOTH = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

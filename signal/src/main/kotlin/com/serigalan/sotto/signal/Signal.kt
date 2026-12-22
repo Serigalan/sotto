@@ -71,7 +71,7 @@ class Signal(private val store: Store, media: MediaFiles, private val clock: Clo
     private val storage = AccountStorage(service, http, store, clock)
     private val server = GroupServer(service, http, store, clock)
     private val files = Files(http)
-    private val restorer = Restorer(store, clock, power)
+    private val restorer = Restorer(store, clock, power) { worked() }
     private val old = History(service, files, restorer, store, clock, folder)
     private val loader = Loader(service, files, media, store, clock, folder)
 
@@ -140,7 +140,7 @@ class Signal(private val store: Store, media: MediaFiles, private val clock: Clo
 
     /** Does the work of the core that needs more than handing over messages. */
     suspend fun work(work: Work): Outcome = when (work) {
-        Work.KeepKeys -> outcome(keeper.check())
+        Work.KeepKeys -> outcome(keeper.check().let { if (it is Reply.Later) it else main.keepRecoverable() })
         is Work.ReadProfile -> outcome(profiles.read(work.person))
         Work.ReadStorage -> outcome(storage.read()).also { profiles.refresh() }
         Work.WriteStorage -> outcome(storage.write())

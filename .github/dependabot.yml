@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Signal's servers stop accepting a version of its libraries after about three months, so new ones are looked for every week.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "org.signal:*"
+    groups:
+      signal:
+        patterns: ["org.signal:*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
