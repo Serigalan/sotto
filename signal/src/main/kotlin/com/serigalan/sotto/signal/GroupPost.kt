@@ -43,13 +43,13 @@ internal class GroupPost(
         val seal = certificate.get() ?: return emptyMap()
         val secret = groups.secretOf(group.id) ?: return emptyMap()
         val word = groups.endorsements(group.id) ?: return emptyMap()
-        var to = acis.filter { ServiceId.Aci.parseFromString(it) in word }
+        var to = acis.filter { ServiceId.parseFromString(it) in word }
         val key = distribution(group.id)
         repeat(TRIES) {
-            to = to.filter { sessions.devices(it).isNotEmpty() || sessions.meet(ServiceId.Aci.parseFromString(it), null, sessions.accessTo(it)) is Sessions.Met.With }
+            to = to.filter { sessions.devices(it).isNotEmpty() || sessions.meet(ServiceId.parseFromString(it), null, sessions.accessTo(it)) is Sessions.Met.With }
             to = share(key, to)
             if (to.size < FEWEST) return emptyMap()
-            val token = word.token(to.map(ServiceId.Aci::parseFromString), secret) ?: return emptyMap()
+            val token = word.token(to.map(ServiceId::parseFromString), secret) ?: return emptyMap()
             val message = try {
                 store.write {
                     val ring = Keyring(this, Owner.ACI, clock.now())
@@ -111,10 +111,10 @@ internal class GroupPost(
         for (aci in to) personQueries.byAci(aci).executeAsOneOrNull()?.let { wireQueries.logSent(it.id, sentAt, bytes, group, clock.now()) }
     }
 
-    private companion object {
+    companion object {
         /** With fewer than this it is no more work to write to each. */
         const val FEWEST = 2
-        const val TRIES = 4
-        const val LASTS = 14 * 24 * 3_600_000L
+        private const val TRIES = 4
+        private const val LASTS = 14 * 24 * 3_600_000L
     }
 }

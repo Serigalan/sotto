@@ -3,6 +3,8 @@ package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.Finding
+import com.serigalan.sotto.core.GroupEditing
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.Linking
@@ -11,6 +13,8 @@ import com.serigalan.sotto.core.Opener
 import com.serigalan.sotto.core.Outcome
 import com.serigalan.sotto.core.Post
 import com.serigalan.sotto.core.Power
+import com.serigalan.sotto.core.ProfileEditing
+import com.serigalan.sotto.core.SafetyNumbers
 import com.serigalan.sotto.core.Uploads
 import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.get
@@ -51,14 +55,16 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
 
     /** Set once the core is there; before that nothing is received. */
     private var keep: suspend (ByteArray, Long) -> Unit = { _, _ -> error("nobody keeps messages yet") }
-    private var caughtUp: () -> Unit = {}
-    private val connection = Connection(dialer, power, clock, { envelope, at -> keep(envelope, at) }, { caughtUp() })
-    private val service = LibsignalService(connection, store)
+
+    /** Something was put on the list of the core. */
+    private var worked: () -> Unit = {}
+    private val connection = Connection(dialer, power, clock, { envelope, at -> keep(envelope, at) }, {})
+    private val service = LibsignalService(connection, store) { user, password, request -> network.cdsiLookup(user, password, request) {}.await() }
     private val http = Http(Servers.userAgent(version))
     private val keeper = KeyKeeper(service, store, clock)
     private val profiles = Profiles(service, store, clock)
     private val storage = AccountStorage(service, http, store, clock)
-    private val groups = GroupServer(service, http, store, clock)
+    private val server = GroupServer(service, http, store, clock)
     private val files = Files(http)
     private val old = History(service, files, store, clock, folder)
     private val loader = Loader(service, files, media, store, clock, folder)
@@ -70,7 +76,13 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     /** How far taking over the messages of the main device is; null when there is nothing to take over. */
     val history: StateFlow<HistoryStep?> get() = old.step
     val opener: Opener = EnvelopeOpener(clock, CertificateValidator(Servers.senderRoots))
-    val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock, groups)
+    val post: Post = PostOffice(service, store, Certificate(service, store, clock), clock, server)
+
+    // Each of these works while there is a connection, or not at all.
+    val groups: GroupEditing = GroupEditor(service, server, store, clock) { worked() }
+    val finding: Finding = Finder(service, store)
+    val profile: ProfileEditing = ProfileEditor(service, store, clock) { worked() }
+    val safety: SafetyNumbers = Fingerprints(store, profiles)
     val uploads: Uploads get() = loader
     val linking: Linking = Provisioning(
         connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },
@@ -78,9 +90,9 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
     )
 
     /** Keeps the connection open until the device is no longer linked. */
-    suspend fun run(keep: suspend (ByteArray, Long) -> Unit, caughtUp: () -> Unit) {
+    suspend fun run(keep: suspend (ByteArray, Long) -> Unit, worked: () -> Unit) {
         this.keep = keep
-        this.caughtUp = caughtUp
+        this.worked = worked
         connection.run()
         if (line.value == Line.SIGNED_OUT) store.write { this[Account.SIGNED_OUT] = true }
     }
@@ -114,7 +126,7 @@ class Signal(private val store: Store, media: MediaFiles, clock: Clock, power: P
         is Work.ReadProfile -> outcome(profiles.read(work.person))
         Work.ReadStorage -> outcome(storage.read()).also { profiles.refresh() }
         Work.WriteStorage -> outcome(storage.write())
-        is Work.ReadGroup -> outcome(groups.read(work.group, work.by))
+        is Work.ReadGroup -> outcome(server.read(work.group, work.by))
         Work.ReadHistory -> old.run()
         is Work.LoadFile -> outcome(loader.load(work.attachment))
         else -> Outcome.Done

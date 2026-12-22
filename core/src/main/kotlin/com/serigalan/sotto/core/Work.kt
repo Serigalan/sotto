@@ -189,7 +189,7 @@ sealed interface News {
 
     @Serializable
     @SerialName("deleted")
-    data class Deleted(val aci: String?, val group: String?, val marks: List<Pair<String, Long>>?) : News
+    data class Deleted(@SerialName("aci") val person: String?, val group: String?, val marks: List<Pair<String, Long>>?) : News
 
     /** Everyone who is blocked, after someone was added or taken off. */
     @Serializable

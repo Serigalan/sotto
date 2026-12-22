@@ -16,11 +16,17 @@ import com.serigalan.sotto.ui.PersonUi
 import com.serigalan.sotto.ui.R
 import com.serigalan.sotto.ui.SentUi
 
-/** What can be answered to someone unknown who wrote, or to an invitation. */
-object Answers {
-    const val BLOCK = "block"
-    const val DELETE = "delete"
-    const val ACCEPT = "accept"
+/** What can be answered to someone unknown who wrote, to an invitation and the like. */
+enum class Answers {
+    /** To someone unknown, or to a group they put us into. */
+    BLOCK, DELETE, ACCEPT,
+
+    /** To an invitation. */
+    DECLINE, JOIN,
+
+    /** Not to wait for an admin any more. */
+    WITHDRAW,
+    UNBLOCK,
 }
 
 /** A chat as its page shows it: its [count] newest messages, and the line above [firstNew]. */
@@ -42,16 +48,24 @@ fun SottoDb.conversation(chat: Long, count: Int, firstNew: Long?, words: Words):
 
 private fun subtitle(row: Chat_row, words: Words): String? = if (row.timer > 0) words.text(R.string.disappearing_after, words.times.span(row.timer)) else null
 
-private fun foot(row: Chat_row, words: Words, names: Names): Foot = when {
-    row.person_blocked == true || row.grp_blocked == true -> Foot.Closed(words.text(R.string.is_blocked))
+private fun question(title: String, text: String?, vararg answers: Pair<Answers, String>) = Foot.Question(title, text, answers.map { (answer, label) -> AnswerUi(answer.name, label) })
+
+private fun SottoDb.foot(row: Chat_row, words: Words, names: Names): Foot = when {
+    row.person_blocked == true || row.grp_blocked == true -> question(words.text(R.string.is_blocked), null, Answers.UNBLOCK to words.text(R.string.unblock))
     row.standing == Standing.GONE -> Foot.Closed(words.text(R.string.not_a_member))
-    row.standing == Standing.ASKING -> Foot.Closed(words.text(R.string.request_sent))
-    row.standing == Standing.INVITED -> Foot.Closed(words.text(R.string.is_invited))
-    row.standing == Standing.UNKNOWN -> Foot.Closed(words.text(R.string.group_loading))
-    row.request -> Foot.Question(
-        words.text(R.string.request_title, names.chat(row.person, row.title)), words.text(R.string.request_text),
-        listOf(AnswerUi(Answers.BLOCK, words.text(R.string.block)), AnswerUi(Answers.DELETE, words.text(R.string.delete)), AnswerUi(Answers.ACCEPT, words.text(R.string.accept))),
+    row.standing == Standing.ASKING -> question(words.text(R.string.request_sent), null, Answers.WITHDRAW to words.text(R.string.request_withdraw))
+    row.standing == Standing.INVITED -> question(
+        words.text(R.string.invited_title, grpQueries.byId(row.grp!!).executeAsOne().invited_by?.let(names::of) ?: words.text(R.string.unknown)), words.text(R.string.invited_text),
+        Answers.DECLINE to words.text(R.string.group_decline), Answers.JOIN to words.text(R.string.join),
     )
+    row.standing == Standing.UNKNOWN -> Foot.Closed(words.text(R.string.group_loading))
+    row.request -> {
+        val name = names.chat(row.person, row.title)
+        question(
+            words.text(if (row.grp != null) R.string.group_request_title else R.string.request_title, name), words.text(if (row.grp != null) R.string.group_request_text else R.string.request_text),
+            Answers.BLOCK to words.text(R.string.block), Answers.DELETE to words.text(R.string.delete), Answers.ACCEPT to words.text(R.string.accept),
+        )
+    }
     row.only_admins_write == true && row.standing == Standing.MEMBER -> Foot.Closed(words.text(R.string.only_admins_write))
     else -> Foot.Write
 }

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.pages
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,9 +97,8 @@ class MessagePage(parts: Parts, private val chat: ChatPage, private val message:
                 val text = parts.store.read {
                     messageQueries.byId(message).executeAsOneOrNull()?.let { spelled(it.body, emptyList(), it.details.mentions, Names(this, parts.words)::mentioned).text }
                 }
-                if (text != null) parts.app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
                 nav.back()
-                nav.say(parts.words.text(R.string.copied))
+                if (text != null) parts.copy(text)
             }
         }
 

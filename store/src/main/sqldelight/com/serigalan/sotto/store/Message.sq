@@ -120,7 +120,7 @@ firstUnread:
 SELECT id, sent_at FROM message WHERE chat = :chat AND unread = 1 ORDER BY sent_at LIMIT 1;
 
 unreadIn:
-SELECT m.id, m.sent_at, m.author, m.timer, m.expires_at, p.aci FROM message m JOIN person p ON p.id = m.author
+SELECT m.id, m.sent_at, m.author, m.kind, m.timer, m.expires_at, p.aci FROM message m JOIN person p ON p.id = m.author
 WHERE m.chat = :chat AND m.unread = 1 ORDER BY m.sent_at;
 
 -- What others wrote in a chat and was read.
@@ -195,7 +195,7 @@ giveUp:
 UPDATE delivery SET state = 'FAILED' WHERE message = :message AND state = 'WAITING';
 
 deliveries:
-SELECT d.*, n.name, p.aci FROM delivery d JOIN called n ON n.person = d.person JOIN person p ON p.id = d.person
+SELECT d.*, n.name, COALESCE(p.aci, 'PNI:' || p.pni) AS address FROM delivery d JOIN called n ON n.person = d.person JOIN person p ON p.id = d.person
 WHERE d.message = :message ORDER BY n.name COLLATE NOCASE;
 
 setSent:

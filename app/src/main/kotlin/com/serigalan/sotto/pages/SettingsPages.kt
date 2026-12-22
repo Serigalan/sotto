@@ -55,6 +55,7 @@ class SettingsPage(parts: Parts) : Page(parts) {
     @Composable
     override fun Show() = SettingsScreen(
         onBack = { nav.back() },
+        onProfile = { nav.open(ProfilePage(parts)) },
         onAccount = { nav.open(AccountPage(parts)) },
         onPrivacy = { nav.open(PrivacyPage(parts)) },
         onNotifications = { nav.open(NotificationsPage(parts)) },
@@ -85,11 +86,8 @@ private fun Line.words(words: Words): String = words.text(
 
 class AccountPage(parts: Parts) : Page(parts) {
     private val ui = combine(
-        parts.live(Table.SETTING, Table.PERSON) {
-            Triple(this[Account.NUMBER], this[Account.SELF]?.let { me -> personQueries.byId(me).executeAsOne().username }, this[Account.DEVICE] == 1L)
-        },
-        parts.signal.line,
-    ) { (number, username, main), line -> AccountUi(number?.let(parts.words::number), username, main, line.words(parts.words)) }.held()
+        parts.live(Table.SETTING) { this[Account.NUMBER] to (this[Account.DEVICE] == 1L) }, parts.signal.line,
+    ) { (number, main), line -> AccountUi(number?.let(parts.words::number), main, line.words(parts.words)) }.held()
 
     override suspend fun ready() {
         ui.filterNotNull().first()
@@ -165,13 +163,20 @@ class LogPage(parts: Parts) : Page(parts) {
 }
 
 class PrivacyPage(parts: Parts) : Page(parts) {
+    private val blocked = parts.live(Table.PERSON, Table.GRP) { personQueries.blocked().executeAsList().size + grpQueries.blocked().executeAsList().size }.held()
+
+    override suspend fun ready() {
+        blocked.filterNotNull().first()
+    }
+
     @Composable
     override fun Show() {
         val now by parts.choices.collectAsStateWithLifecycle()
+        val count by blocked.collectAsStateWithLifecycle()
         PrivacyScreen(
-            PrivacyUi(now.readReceipts, now.typing, now.blockUnknown), { nav.back() },
+            PrivacyUi(now.readReceipts, now.typing, now.blockUnknown, count ?: 0), { nav.back() },
             onReadReceipts = { parts.chooseForAccount(Choice.READ_RECEIPTS, it) }, onTyping = { parts.chooseForAccount(Choice.TYPING, it) },
-            onBlockUnknown = { parts.choose(Choice.BLOCK_UNKNOWN, it) },
+            onBlockUnknown = { parts.choose(Choice.BLOCK_UNKNOWN, it) }, onBlocked = { nav.open(BlockedPage(parts)) },
         )
     }
 }

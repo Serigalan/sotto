@@ -174,15 +174,15 @@ class EndToEndTest {
         val server = server()
         val ben = TestPhone.account(this, server)
         val device = server.accounts.getValue(ben.aci).devices.getValue(1)
-        assertEquals(100, device.plain.size)
-        repeat(95) { device.plain.removeFirst() }
-        val first = device.signed!!.id
+        assertEquals(100, device.own.plain.size)
+        repeat(95) { device.own.plain.removeFirst() }
+        val first = device.own.signed!!.id
         ben.keeper.check()
-        assertEquals(100, device.plain.size)
-        assertEquals(first, device.signed!!.id)
+        assertEquals(100, device.own.plain.size)
+        assertEquals(first, device.own.signed!!.id)
         advanceTimeBy(49 * 3_600_000L)
         ben.keeper.check()
-        assertTrue(first != device.signed!!.id)
+        assertTrue(first != device.own.signed!!.id)
         // The old one is kept for messages under way.
         assertEquals(2, ben.store.read { keysQueries.prekeys(Owner.ACI, KeyKind.SIGNED).executeAsList() }.size)
         advanceTimeBy(31 * 24 * 3_600_000L)
@@ -201,8 +201,8 @@ class EndToEndTest {
         val account = server.accounts.getValue(ben.aci)
         val real = account.devices.getValue(1)
         account.devices[1] = FakeSignal.Device(1, real.registration) { envelope, _ -> kept += envelope }.also {
-            it.signed = real.signed
-            it.lastResort = real.lastResort
+            it.own.signed = real.own.signed
+            it.own.lastResort = real.own.lastResort
         }
         ada.engine.chatting.write(toBen, "hallo")
         runCurrent()

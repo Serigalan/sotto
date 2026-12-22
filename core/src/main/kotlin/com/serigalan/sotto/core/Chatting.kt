@@ -7,6 +7,7 @@ import com.serigalan.sotto.model.Details
 import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.model.MessageState
+import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.model.Poll
 import com.serigalan.sotto.model.Quote
 import com.serigalan.sotto.model.Role
@@ -134,7 +135,7 @@ class Chatting(
         messageQueries.expectAgain(message)
         // Trying again also means to accept a safety number that changed.
         for (delivery in messageQueries.deliveries(message).executeAsList()) {
-            if (delivery.state == MessageState.WAITING) delivery.aci?.let { keysQueries.approve(it) }
+            if (delivery.state == MessageState.WAITING) delivery.address?.let { keysQueries.approve(it) }
         }
         messageQueries.setState(MessageState.WAITING, message)
         todo(Work.Message(message, row.chat), clock.now())
@@ -196,7 +197,7 @@ class Chatting(
             val row = messageQueries.byId(message).executeAsOneOrNull() ?: return@change
             messageQueries.drop(message)
             val chat = chatQueries.byId(row.chat).executeAsOne()
-            tell(News.Deleted(chat.person?.let(::aciOrNull), chat.grp, listOf(aciOf(row.author) to row.sent_at)))
+            tell(News.Deleted(chat.person?.let(::addressOf), chat.grp, listOf(aciOf(row.author) to row.sent_at)))
         }
         notices.filesGone()
     }
@@ -219,7 +220,7 @@ class Chatting(
             val row = chatQueries.byId(chat).executeAsOne()
             messageQueries.clear(chat)
             chatQueries.hide(chat)
-            tell(News.Deleted(row.person?.let(::aciOrNull), row.grp, null))
+            tell(News.Deleted(row.person?.let(::addressOf), row.grp, null))
         }
         notices.filesGone()
     }
@@ -246,12 +247,14 @@ class Chatting(
         if (unread.isEmpty()) return@change
         val now = clock.now()
         for (message in unread) messageQueries.setRead(now, message.id)
-        val marks = unread.mapNotNull { m -> m.aci?.let { it to m.sent_at } }
+        // Of news such as a new name for the group nobody else has to know.
+        val messages = unread.filter { it.kind != MessageKind.EVENT }
+        val marks = messages.mapNotNull { m -> m.aci?.let { it to m.sent_at } }
         for (part in marks.chunked(MOST_MARKS)) tell(News.Read(part))
         // Whoever asks to write learns nothing until they are accepted.
         if (this[Choice.READ_RECEIPTS] != false && !row.request) {
-            for ((author, messages) in unread.groupBy { it.author }) if (author != self) {
-                for (part in messages.map { it.sent_at }.chunked(MOST_MARKS)) todo(Work.Receipts(author, Receipt.Kind.READ, part), now)
+            for ((author, theirs) in messages.groupBy { it.author }) if (author != self) {
+                for (part in theirs.map { it.sent_at }.chunked(MOST_MARKS)) todo(Work.Receipts(author, Receipt.Kind.READ, part), now)
             }
         }
     }
@@ -298,6 +301,23 @@ class Chatting(
         tell(News.Blocked)
     }
 
+    /** The same for someone there may be no chat with. */
+    suspend fun unblock(person: Long) = change {
+        personQueries.setBlocked(false, person)
+        share(Shared.person(person), clock.now())
+        tell(News.Blocked)
+    }
+
+    /** The safety number with someone was compared with them, or no longer counts as compared. */
+    suspend fun setVerified(person: Long, verified: Boolean) = change {
+        val aci = aciOrNull(person) ?: return@change
+        val key = keysQueries.identityOf(Owner.ACI, aci).executeAsOneOrNull() ?: return@change
+        personQueries.setVerified(verified, person)
+        keysQueries.approve(aci)
+        share(Shared.person(person), clock.now())
+        tell(News.Verified(aci, Bytes(key.key).base64(), verified))
+    }
+
     /** What the user wants of all devices of the account, such as whether others see that messages were read. */
     suspend fun setForAccount(choice: Key<Boolean>, on: Boolean) = change {
         this[choice] = on
@@ -330,7 +350,10 @@ class Chatting(
     private fun SottoDb.accept(chat: Long) {
         val row = chatQueries.byId(chat).executeAsOne()
         if (row.request) chatQueries.setRequest(false, chat)
-        row.person?.let { personQueries.setKnown(true, it) }
+        val person = row.person ?: return
+        if (personQueries.byId(person).executeAsOne().known) return
+        personQueries.setKnown(true, person)
+        share(Shared.person(person), clock.now())
     }
 
     private companion object {

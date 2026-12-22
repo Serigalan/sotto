@@ -14,4 +14,27 @@
     <string name="disappearing">Disappearing messages</string>
     <string name="duration">Duration</string>
     <string name="delete_chat">Delete conversation</string>
+    <string name="contacts">Contacts</string>
+    <string name="find_username">Find by username</string>
+    <string name="find_number">Find by phone number</string>
+    <string name="phone_number">Phone number</string>
+    <string name="username_hint">name.123</string>
+    <string name="country_code">Country code</string>
+    <string name="country_or_code">Country or code</string>
+    <string name="searching">Searching…</string>
+    <string name="not_on_signal">%1$s is not on Signal.</string>
+    <string name="no_username">This is not a username.</string>
+    <string name="no_number">This is not a phone number.</string>
+    <string name="nobody_there">This link leads to nobody.</string>
+    <string name="too_often">That was too often. Try again later.</string>
+    <string name="offline">No connection to Signal.</string>
+    <string name="message_someone">Message</string>
+    <string name="ask_block">Block %1$s?</string>
+    <string name="ask_block_text">You will not get messages or calls from them. They are not told.</string>
+    <string name="ask_block_group">Block and leave group?</string>
+    <string name="safety_number">Safety number</string>
+    <string name="safety_verified">Verified</string>
+    <string name="safety_code">Code to compare</string>
+    <string name="safety_none">There is no safety number yet. Write to each other first.</string>
+    <string name="messages_stay">Messages stay</string>
 </resources>

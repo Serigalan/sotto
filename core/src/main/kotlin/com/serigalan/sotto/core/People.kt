@@ -33,6 +33,15 @@ fun SottoDb.person(aci: String?, pni: String? = null, number: String? = null): L
     return now.id
 }
 
+/** Before what Signal keeps for a phone number. Whoever was only found by the number has nothing else to be written to. */
+const val PNI = "PNI:"
+
+/** What messages to someone are addressed to: the account, or as long as that is not known, the phone number. */
+fun SottoDb.addressOf(person: Long): String? = personQueries.byId(person).executeAsOne().let { it.aci ?: it.pni?.let { pni -> PNI + pni } }
+
+fun SottoDb.personAt(address: String, number: String? = null): Long =
+    if (address.startsWith(PNI)) person(null, address.removePrefix(PNI), number) else person(address, null, number)
+
 /** Hands everything of one row to another and removes it. */
 private fun SottoDb.merge(from: Long, into: Long) {
     val old = personQueries.byId(from).executeAsOne()

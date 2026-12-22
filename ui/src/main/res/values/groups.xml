@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="new_group">New group</string>
+    <string name="group_name">Group name</string>
+    <string name="group_description">Group description</string>
+    <string name="group_description_hint">What the group is about</string>
+    <string name="group_settings">Group settings</string>
+    <string name="group_only_admins">Only admins can send</string>
+    <string name="group_link">Group link</string>
+    <string name="group_link_asks">Admin approval</string>
+    <string name="group_link_reset">Reset link</string>
+    <string name="ask_reset_link">Reset link?</string>
+    <string name="ask_reset_link_text">The link so far no longer works then.</string>
+    <string name="reset">Reset</string>
+    <string name="group_requests">Requests</string>
+    <string name="group_invites">Invites</string>
+    <string name="group_approve">Approve</string>
+    <string name="group_decline">Decline</string>
+    <string name="invited_by">Invited by %1$s</string>
+    <string name="ask_revoke_invite">Revoke invite?</string>
+    <string name="revoke">Revoke</string>
+    <string name="add_member">Add member</string>
+    <string name="add">Add</string>
+    <string name="make_admin">Make admin</string>
+    <string name="no_admin">Remove as admin</string>
+    <string name="remove_member">Remove from group</string>
+    <string name="ask_remove">Remove %1$s?</string>
+    <string name="remove">Remove</string>
+    <string name="leave_group">Leave group</string>
+    <string name="ask_leave_group">Leave group?</string>
+    <string name="leave">Leave</string>
+    <string name="choose_admin">Choose a new admin</string>
+    <string name="ask_leave_heir">%1$s becomes admin.</string>
+    <string name="join_group">Join group</string>
+    <string name="join">Join</string>
+    <string name="join_ask">Request to join</string>
+    <string name="join_asks">An admin of this group has to approve your request. Its members then see your name.</string>
+    <string name="join_shows">Its members see your name once you join.</string>
+    <string name="join_waiting">Your request is waiting for an admin of this group.</string>
+    <string name="join_no_link">This is not a valid group link.</string>
+    <string name="join_not_active">This group link is not active.</string>
+    <string name="join_banned">An admin removed you from this group, so the link does not work for you. An admin can add you again.</string>
+    <string name="invited_title">%1$s invited you to this group</string>
+    <string name="invited_text">Its members see your name once you join.</string>
+    <string name="ask_decline_invite">Decline invite?</string>
+    <string name="group_request_title">Join %1$s?</string>
+    <string name="group_request_text">Until you accept, its members do not see that you have read their messages.</string>
+    <string name="request_withdraw">Withdraw request</string>
+    <string name="group_not_allowed">Only admins may do that.</string>
+    <string name="group_failed">That did not work.</string>
+    <string name="link_code">Show as code</string>
+    <string name="on">On</string>
+</resources>

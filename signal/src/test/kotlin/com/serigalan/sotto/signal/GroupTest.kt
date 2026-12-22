@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.signal
 
+import com.serigalan.sotto.core.FindResult
 import com.serigalan.sotto.core.GroupEdit
 import com.serigalan.sotto.core.GroupLinkResult
 import com.serigalan.sotto.core.GroupResult
+import com.serigalan.sotto.core.Wanted
 import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.GroupNews
 import com.serigalan.sotto.model.MessageState
@@ -171,6 +173,21 @@ class GroupTest {
             until("another invitation arrives") { fritz.group("Lesekreis")?.standing == Standing.INVITED }
             assertEquals(GroupResult.DONE, fritz.groups.edit(id, GroupEdit.Withdraw))
             until("it was declined") { ada.role(id, fritz) == null }
+            assertEquals(Standing.GONE, fritz.group("Lesekreis")!!.standing)
+        }
+    }
+
+    @Test fun whoeverIsOnlyKnownByNumberIsInvitedByIt() = runTest {
+        val server = server()
+        with(three(server)) {
+            val dora = TestPhone.account(this@runTest, server, "+491515550104")
+            val found = (ada.finder.find(Wanted.Number("+491515550104")) as FindResult.Found).person
+            assertEquals(GroupResult.DONE, ada.groups.edit(id, GroupEdit.Add(listOf(found))))
+            assertEquals(Role.INVITED, ada.store.read { grpQueries.roleOf(id, found).executeAsOne() })
+            until("the invitation arrives") { dora.group("Lesekreis")?.standing == Standing.INVITED }
+            assertEquals(GroupResult.DONE, dora.groups.edit(id, GroupEdit.AcceptInvitation))
+            assertEquals(Standing.MEMBER, dora.group("Lesekreis")!!.standing)
+            until("the others see who it is") { listOf(ada, ben, cem).all { it.role(id, dora) == Role.MEMBER } }
         }
     }
 

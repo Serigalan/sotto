@@ -2,6 +2,7 @@
 package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Bytes
 import com.serigalan.sotto.core.Choice
 import com.serigalan.sotto.core.KnownAccount
 import com.serigalan.sotto.core.KnownContact
@@ -9,6 +10,8 @@ import com.serigalan.sotto.core.KnownGroup
 import com.serigalan.sotto.core.chatWith
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.self
+import com.serigalan.sotto.model.Owner
+import com.serigalan.sotto.store.Person
 import com.serigalan.sotto.store.SottoDb
 import okio.ByteString.Companion.toByteString
 import org.whispersystems.signalservice.internal.storage.protos.AccountRecord
@@ -20,6 +23,9 @@ import org.whispersystems.signalservice.internal.storage.protos.GroupV2Record
  * this version does not know stay in the record as they are.
  */
 internal object StorageRecords {
+    /** What names a link to a username: 32 bytes that open it, and 16 under which the server keeps it. */
+    private const val LINK = 48
+
     private fun name(vararg parts: String?) = parts.filter { !it.isNullOrBlank() }.joinToString(" ").ifEmpty { null }
 
     fun contact(record: ContactRecord) = KnownContact(
@@ -31,12 +37,24 @@ internal object StorageRecords {
         archived = record.archived, markedUnread = record.markedUnread, mutedUntil = record.mutedUntilTimestamp, gone = record.unregisteredAtTimestamp > 0,
     )
 
-    /** The record of someone as it is after what was changed here. */
+    /** Whom a record is about, if they are known here. */
+    fun SottoDb.rowOf(record: ContactRecord): Person? = contact(record).let { known ->
+        known.aci?.let { personQueries.byAci(it).executeAsOneOrNull() } ?: known.pni?.let { personQueries.byPni(it).executeAsOneOrNull() }
+            ?: known.number?.let { personQueries.byNumber(it).executeAsOneOrNull() }
+    }
+
+    /** The record of someone as it is after what was changed here; for someone without one so far, a new one. */
     fun SottoDb.changed(record: ContactRecord, person: Long): ContactRecord {
         val row = personQueries.byId(person).executeAsOne()
         val chat = chatQueries.byPerson(person).executeAsOneOrNull()
+        val aci = row.aci
+        val pni = row.pni
         val verified = record.identityState == ContactRecord.IdentityState.VERIFIED
+        val key = if (aci != null && row.verified) keysQueries.identityOf(Owner.ACI, aci).executeAsOneOrNull()?.key else null
         return record.copy(
+            aci = aci ?: record.aci, aciBinary = aci?.let(::aciBytes) ?: record.aciBinary,
+            pni = pni ?: record.pni, pniBinary = pni?.let(::aciBytes) ?: record.pniBinary, e164 = row.number ?: record.e164,
+            profileKey = row.profile_key?.toByteString() ?: record.profileKey, identityKey = key?.toByteString() ?: record.identityKey,
             blocked = row.blocked, whitelisted = row.known, hidden = record.hidden && !row.known,
             identityState = if (row.verified) ContactRecord.IdentityState.VERIFIED else if (verified) ContactRecord.IdentityState.DEFAULT else record.identityState,
             archived = chat?.archived ?: record.archived, markedUnread = chat?.marked_unread ?: record.markedUnread, mutedUntilTimestamp = chat?.muted_until ?: record.mutedUntilTimestamp,
@@ -54,7 +72,8 @@ internal object StorageRecords {
     }
 
     fun account(record: AccountRecord) = KnownAccount(
-        givenName = record.givenName, familyName = record.familyName, username = record.username, profileKey = record.profileKey.takeIf { it.size == 32 }?.kept(),
+        givenName = record.givenName, familyName = record.familyName, username = record.username,
+        usernameLink = record.usernameLink?.let { Bytes(it.entropy.toByteArray() + it.serverId.toByteArray()) }?.takeIf { it.size == LINK }, profileKey = record.profileKey.takeIf { it.size == 32 }?.kept(),
         readReceipts = record.readReceipts, typing = record.typingIndicators, notesArchived = record.noteToSelfArchived, notesMarkedUnread = record.noteToSelfMarkedUnread,
         pins = record.pinnedConversations.mapNotNull(::pin),
     )
@@ -77,12 +96,16 @@ internal object StorageRecords {
                 AccountRecord.PinnedConversation(contact = AccountRecord.PinnedConversation.Contact(serviceId = aci, e164 = person.number.orEmpty(), serviceIdBinary = aciBytes(aci)))
             }
         }
+        val username = this[Account.USERNAME] ?: record.username
+        val link = this[Account.USERNAME_LINK]?.array?.takeIf { it.size == LINK }?.let {
+            AccountRecord.UsernameLink(it.copyOf(32).toByteString(), it.copyOfRange(32, LINK).toByteString(), record.usernameLink?.color ?: AccountRecord.UsernameLink.Color.UNKNOWN)
+        }
         return record.copy(
             // Pins of a kind that is not shown here must not get lost.
             pinnedConversations = pins + record.pinnedConversations.filter { pin(it) == null },
             readReceipts = this[Choice.READ_RECEIPTS] ?: record.readReceipts, typingIndicators = this[Choice.TYPING] ?: record.typingIndicators,
             givenName = this[Account.GIVEN_NAME] ?: record.givenName, familyName = this[Account.FAMILY_NAME] ?: record.familyName,
-            username = this[Account.USERNAME] ?: record.username, noteToSelfArchived = notes.archived, noteToSelfMarkedUnread = notes.marked_unread,
+            username = username, usernameLink = link ?: record.usernameLink?.takeIf { username.isNotEmpty() }, noteToSelfArchived = notes.archived, noteToSelfMarkedUnread = notes.marked_unread,
         )
     }
 }

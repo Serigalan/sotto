@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="new_group">Neue Gruppe</string>
+    <string name="group_name">Gruppenname</string>
+    <string name="group_description">Gruppenbeschreibung</string>
+    <string name="group_description_hint">Worum es in der Gruppe geht</string>
+    <string name="group_settings">Gruppeneinstellungen</string>
+    <string name="group_only_admins">Nur Admins senden</string>
+    <string name="group_link">Gruppen-Link</string>
+    <string name="group_link_asks">Admin-Genehmigung</string>
+    <string name="group_link_reset">Link zurücksetzen</string>
+    <string name="ask_reset_link">Link zurücksetzen?</string>
+    <string name="ask_reset_link_text">Der bisherige Link gilt dann nicht mehr.</string>
+    <string name="reset">Zurücksetzen</string>
+    <string name="group_requests">Anfragen</string>
+    <string name="group_invites">Einladungen</string>
+    <string name="group_approve">Bestätigen</string>
+    <string name="group_decline">Ablehnen</string>
+    <string name="invited_by">Eingeladen von %1$s</string>
+    <string name="ask_revoke_invite">Einladung widerrufen?</string>
+    <string name="revoke">Widerrufen</string>
+    <string name="add_member">Mitglied hinzufügen</string>
+    <string name="add">Hinzufügen</string>
+    <string name="make_admin">Zum Admin machen</string>
+    <string name="no_admin">Als Admin entfernen</string>
+    <string name="remove_member">Aus Gruppe entfernen</string>
+    <string name="ask_remove">%1$s entfernen?</string>
+    <string name="remove">Entfernen</string>
+    <string name="leave_group">Gruppe verlassen</string>
+    <string name="ask_leave_group">Gruppe verlassen?</string>
+    <string name="leave">Verlassen</string>
+    <string name="choose_admin">Neuen Admin wählen</string>
+    <string name="ask_leave_heir">%1$s wird Admin.</string>
+    <string name="join_group">Gruppe beitreten</string>
+    <string name="join">Beitreten</string>
+    <string name="join_ask">Beitritt anfragen</string>
+    <string name="join_asks">Ein Admin dieser Gruppe muss deine Anfrage bestätigen. Ihre Mitglieder sehen dann deinen Namen.</string>
+    <string name="join_shows">Ihre Mitglieder sehen deinen Namen, wenn du beitrittst.</string>
+    <string name="join_waiting">Deine Anfrage wartet auf einen Admin dieser Gruppe.</string>
+    <string name="join_no_link">Das ist kein gültiger Gruppen-Link.</string>
+    <string name="join_not_active">Dieser Gruppen-Link ist nicht aktiv.</string>
+    <string name="join_banned">Ein Admin hat dich aus dieser Gruppe entfernt, deshalb gilt der Link für dich nicht. Ein Admin kann dich wieder hinzufügen.</string>
+    <string name="invited_title">%1$s hat dich in diese Gruppe eingeladen</string>
+    <string name="invited_text">Ihre Mitglieder sehen deinen Namen, wenn du beitrittst.</string>
+    <string name="ask_decline_invite">Einladung ablehnen?</string>
+    <string name="group_request_title">%1$s beitreten?</string>
+    <string name="group_request_text">Bis du annimmst, sehen die Mitglieder nicht, dass du ihre Nachrichten gelesen hast.</string>
+    <string name="request_withdraw">Anfrage zurückziehen</string>
+    <string name="group_not_allowed">Das dürfen nur Admins.</string>
+    <string name="group_failed">Das hat nicht geklappt.</string>
+    <string name="link_code">Als Code zeigen</string>
+    <string name="on">Ein</string>
+</resources>

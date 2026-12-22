@@ -6,8 +6,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Tells the other one that something is being written, and that it no longer is. Only whoever is connected just then
- * hears of it; nothing is kept or tried again.
+ * Tells the others in a chat that something is being written, and that it no longer is. Only whoever is connected just
+ * then hears of it; nothing is kept or tried again.
  */
 class Typist(private val store: Store, private val post: Post, private val clock: Clock, private val times: Times) {
     private val lock = Mutex()
@@ -17,23 +17,31 @@ class Typist(private val store: Store, private val post: Post, private val clock
     /** To be called with every change of a text that is being written. */
     suspend fun writes(chat: Long) = lock.withLock {
         if (this.chat == chat && clock.now() - saidAt < REPEAT) return@withLock
-        val aci = store.read {
-            val row = chatQueries.byId(chat).executeAsOneOrNull()
-            val person = row?.person?.takeIf { it != self && !row.request }?.let { personQueries.byId(it).executeAsOne() }
-            person?.takeIf { this[Choice.TYPING] != false && it.known && !it.blocked }?.aci
-        } ?: return@withLock
+        val may = store.read { this[Choice.TYPING] != false && chatQueries.byId(chat).executeAsOneOrNull()?.request == false }
+        if (!may || !tell(chat, started = true)) return@withLock
         this.chat = chat
         saidAt = clock.now()
-        post.toPerson(aci, Typing(null, started = true), times.next(), How.NOW_OR_NEVER)
     }
 
     /** Nothing was typed for a while, or the text was sent; a message that arrives says so by itself. */
     suspend fun rests(chat: Long, sent: Boolean = false) = lock.withLock {
         if (this.chat != chat) return@withLock
         this.chat = -1
-        if (sent) return@withLock
-        val aci = store.read { chatQueries.byId(chat).executeAsOneOrNull()?.person?.let { aciOrNull(it) } } ?: return@withLock
-        post.toPerson(aci, Typing(null, started = false), times.next(), How.NOW_OR_NEVER)
+        if (!sent) tell(chat, started = false)
+    }
+
+    /** False when there is nobody who should hear of it. */
+    private suspend fun tell(chat: Long, started: Boolean): Boolean {
+        val (group, people) = store.read {
+            val people = others(chat).map { personQueries.byId(it).executeAsOne() }
+            val group = groupRef(chat)
+            // Whoever has not accepted us, or is blocked, learns nothing of what goes on here.
+            group to people.filter { group != null || (it.known && !it.blocked) }.mapNotNull { it.aci }
+        }
+        if (people.isEmpty()) return false
+        val typing = Typing(group?.id, started)
+        if (group != null) post.toGroup(group, people, typing, times.next(), How.NOW_OR_NEVER) else post.toPerson(people.single(), typing, times.next(), How.NOW_OR_NEVER)
+        return true
     }
 
     private companion object {

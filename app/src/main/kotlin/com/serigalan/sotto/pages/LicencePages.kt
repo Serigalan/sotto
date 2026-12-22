@@ -22,6 +22,7 @@ private val PARTS = listOf(
     FactUi("SQLDelight, Wire, OkHttp", "Apache-2.0"),
     FactUi("CompactCalendar", "MIT"),
     FactUi("ZXing", "Apache-2.0"),
+    FactUi("libphonenumber", "Apache-2.0"),
     FactUi("Kotlin, kotlinx", "Apache-2.0"),
     FactUi("AndroidX, Compose", "Apache-2.0"),
 )
@@ -43,5 +44,5 @@ class LicencePage(parts: Parts, private val licence: String) : Page(parts) {
     }
 
     @Composable
-    override fun Show() = TextScreen(licence, paragraphs) { nav.back() }
+    override fun Show() = TextScreen(licence, paragraphs, { nav.back() })
 }

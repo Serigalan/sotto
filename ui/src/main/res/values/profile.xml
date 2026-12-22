@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="profile">Profile</string>
+    <string name="name">Name</string>
+    <string name="first_name">First name</string>
+    <string name="last_name">Last name (optional)</string>
+    <string name="about_me">About me</string>
+    <string name="about_me_hint">A few words about yourself</string>
+    <string name="none">None</string>
+    <string name="nothing_written">Nothing written</string>
+    <string name="username_name">name</string>
+    <string name="username_rules">3 to 32 letters, digits or _. Without a number, one is picked.</string>
+    <string name="username_taken">This username is taken.</string>
+    <string name="username_wrong">Signal does not allow this username.</string>
+    <string name="username_delete">Delete username</string>
+    <string name="ask_username_delete">Delete username?</string>
+    <string name="username_code">Username code</string>
+    <string name="share_link">Share link</string>
+    <string name="saving">Saving…</string>
+    <string name="not_saved">That could not be saved.</string>
+    <string name="blocked_people">Blocked</string>
+    <string name="nobody_blocked">Nobody is blocked.</string>
+    <string name="ask_unblock">Unblock %1$s?</string>
+    <string name="unblock">Unblock</string>
+</resources>

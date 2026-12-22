@@ -79,7 +79,11 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
         },
     )
     val groups by lazy { GroupEditor(service, groupServer, store, clock) { engine.jobs.nudge() } }
+    val finder = Finder(service, store)
+    val profile = ProfileEditor(service, store, clock) { engine.jobs.nudge() }
+    val fingerprints = Fingerprints(store, Profiles(service, store, clock))
     private val identityKeys = identity
+    val account get() = server.accounts.getValue(aci)
 
     suspend fun start(scope: CoroutineScope): TestPhone {
         store.write {
@@ -88,11 +92,15 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
             this[Account.PASSWORD] = "secret"
             this[Account.ACI_KEYS] = Bytes(identityKeys.serialize())
             this[Account.ACI_REGISTRATION] = registration.toLong()
+            this[Account.PNI] = account.pni
+            this[Account.PNI_KEYS] = Bytes(account.pniIdentity.serialize())
+            this[Account.PNI_REGISTRATION] = registration.toLong()
+            this[Account.NUMBER] = account.number
             this[Account.PROFILE_KEY] = profileKey
-            this[Account.SELF] = person(aci)
+            this[Account.SELF] = person(aci, account.pni, account.number)
             personQueries.setKnown(true, self)
         }
-        server.accounts.getValue(aci).devices[number] = FakeSignal.Device(number, registration) { envelope, at -> engine.inbox.keep(envelope, at) }
+        account.devices[number] = FakeSignal.Device(number, registration) { envelope, at -> engine.inbox.keep(envelope, at) }
         keeper.check()
         scope.launch { engine.run() }
         return this
@@ -127,11 +135,11 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
         const val START = 1_780_000_000_000L
 
         /** A new account with one device. */
-        suspend fun account(test: TestScope, server: FakeSignal): TestPhone {
+        suspend fun account(test: TestScope, server: FakeSignal, phone: String? = null): TestPhone {
             val identity = IdentityKeyPair.generate()
             val key = FakeSignal.key()
             val aci = FakeSignal.aci()
-            server.accounts[aci] = FakeSignal.Account(identity, key.array)
+            server.accounts[aci] = FakeSignal.Account(identity, key.array).apply { number = phone }
             return TestPhone(test, server, aci, 1, key, identity).start(test.backgroundScope)
         }
 

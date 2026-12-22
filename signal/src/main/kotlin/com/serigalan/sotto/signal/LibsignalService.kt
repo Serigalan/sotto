@@ -6,8 +6,12 @@ import com.serigalan.sotto.core.How
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.store.Store
 import java.io.IOException
+import java.util.Optional
+import java.util.UUID
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.signal.libsignal.internal.CompletableFuture
 import org.signal.libsignal.internal.await
 import org.signal.libsignal.metadata.certificate.SenderCertificate
@@ -16,14 +20,18 @@ import org.signal.libsignal.net.AuthDevicesService
 import org.signal.libsignal.net.AuthKeysService
 import org.signal.libsignal.net.AuthMessagesService
 import org.signal.libsignal.net.AuthProfilesService
+import org.signal.libsignal.net.AuthUsernamesService
 import org.signal.libsignal.net.AuthenticatedChatConnection
 import org.signal.libsignal.net.AvatarCdnUrlValidationConfig
 import org.signal.libsignal.net.BadRequestError
+import org.signal.libsignal.net.CdsiLookupRequest
+import org.signal.libsignal.net.CdsiLookupResponse
 import org.signal.libsignal.net.ChatConnection
 import org.signal.libsignal.net.DeviceSpecifier
 import org.signal.libsignal.net.FetchedProfile
 import org.signal.libsignal.net.MismatchedDeviceException
 import org.signal.libsignal.net.MultiRecipientSendAuthorization
+import org.signal.libsignal.net.Profile
 import org.signal.libsignal.net.PublicEcPreKey
 import org.signal.libsignal.net.PublicKemPreKey
 import org.signal.libsignal.net.PublicSignedEcPreKey
@@ -32,28 +40,38 @@ import org.signal.libsignal.net.RequestResult
 import org.signal.libsignal.net.RequestUnauthorizedException
 import org.signal.libsignal.net.RetryLaterException
 import org.signal.libsignal.net.ServiceIdNotFoundException
+import org.signal.libsignal.net.SetProfileException
 import org.signal.libsignal.net.SingleOutboundMessage
 import org.signal.libsignal.net.UnauthKeysService
 import org.signal.libsignal.net.UnauthMessagesService
 import org.signal.libsignal.net.UnauthProfileAuthorization
 import org.signal.libsignal.net.UnauthProfilesService
+import org.signal.libsignal.net.UnauthUsernamesService
 import org.signal.libsignal.net.UserBasedAuthorization
+import org.signal.libsignal.net.UsernameNotAvailableException
+import org.signal.libsignal.net.UsernameReservationNotFoundException
 import org.signal.libsignal.protocol.ServiceId
 import org.signal.libsignal.protocol.message.CiphertextMessage
 import org.signal.libsignal.protocol.state.KyberPreKeyRecord
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
+import org.signal.libsignal.usernames.Username
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
 import org.signal.libsignal.zkgroup.ServerPublicParams
 import org.signal.libsignal.zkgroup.profiles.ClientZkProfileOperations
 import org.signal.libsignal.zkgroup.profiles.ExpiringProfileKeyCredential
 import org.signal.libsignal.zkgroup.profiles.ProfileKey
+import org.signal.libsignal.zkgroup.profiles.ProfileKeyVersion
 
 /** Signal's server through libsignal. Where that has a method for something, it is used. */
-internal class LibsignalService(private val connection: Connection, private val store: Store) : Service {
+internal class LibsignalService(
+    private val connection: Connection, private val store: Store,
+    /** Asks the enclave that knows who has which phone number; the first two are the name and password for it. */
+    private val directory: suspend (String, String, CdsiLookupRequest) -> CdsiLookupResponse,
+) : Service {
 
     /** Runs a request on our own connection; without one everything has to wait. */
-    private suspend fun <T : Any, E : BadRequestError> ours(request: (AuthenticatedChatConnection) -> CompletableFuture<RequestResult<T, E>>): RequestResult<T, E> {
+    private suspend fun <T, E : BadRequestError> ours(request: (AuthenticatedChatConnection) -> CompletableFuture<RequestResult<T, E>>): RequestResult<T, E> {
         val chat = connection.ours ?: return RequestResult.RetryableNetworkError(IOException("no connection"))
         return request(chat).await()
     }
@@ -74,13 +92,14 @@ internal class LibsignalService(private val connection: Connection, private val 
         is Access.Group -> UserBasedAuthorization.GroupSend(token)
     }
 
-    private fun <T : Any, R> RequestResult<T, *>.reply(change: (T) -> R): Reply<R> = when (this) {
+    private fun <T, R> RequestResult<T, *>.reply(change: (T) -> R): Reply<R> = when (this) {
         is RequestResult.Success -> Reply.Ok(change(result))
         is RequestResult.RetryableNetworkError -> Reply.Later(retryAfter?.toMillis())
         is RequestResult.ApplicationError -> Reply.No(0, cause.javaClass.simpleName)
         is RequestResult.NonSuccess -> when (error) {
             is ServiceIdNotFoundException -> Reply.No(404)
             is RequestUnauthorizedException -> Reply.No(401)
+            is UsernameNotAvailableException, is UsernameReservationNotFoundException -> Reply.No(409)
             else -> Reply.No(400, error.javaClass.simpleName)
         }
     }
@@ -163,9 +182,10 @@ internal class LibsignalService(private val connection: Connection, private val 
         return ours { AuthDevicesService(it).getDevices() }.reply { devices -> devices.map { it.id }.filter { it != own } }
     }
 
+    private val pictures by lazy { AvatarCdnUrlValidationConfig.fromUrlPrefixes(listOf("https://cdn.signal.org/", "https://cdn2.signal.org/", "https://cdn3.signal.org/")) }
+
     override suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told> {
         fun told(fetched: FetchedProfile?): Told? = fetched?.let { Told(it.profile.givenName, it.profile.familyName, it.profile.about, it.identityKey) }
-        val pictures = AvatarCdnUrlValidationConfig.fromUrlPrefixes(listOf("https://cdn.signal.org/", "https://cdn2.signal.org/", "https://cdn3.signal.org/"))
         val auth = when (access) {
             is Access.Key -> UnauthProfileAuthorization.AccessKey(access.bytes)
             is Access.Group -> UnauthProfileAuthorization.GroupSend(access.token)
@@ -190,6 +210,66 @@ internal class LibsignalService(private val connection: Connection, private val 
             }
         }, { Reply.Later() })
     }
+
+    @Serializable
+    private class Login(val username: String, val password: String)
+
+    override suspend fun byNumber(number: String, known: Map<ServiceId.Aci, ProfileKey>): Reply<Pair<ServiceId.Aci?, ServiceId.Pni?>> {
+        val login = ask("GET", "/v2/directory/auth").or { return it }.let { JSON.decodeFromString(Login.serializer(), it.text) }
+        return try {
+            val entry = directory(login.username, login.password, CdsiLookupRequest(emptySet(), setOf(number), known.mapKeys { (aci, _) -> aci }, Optional.empty())).entries()[number]
+            Reply.Ok(entry?.aci to entry?.pni)
+        } catch (e: RetryLaterException) {
+            Reply.Later(e.duration.toMillis())
+        } catch (_: IOException) {
+            Reply.Later()
+        }
+    }
+
+    override suspend fun byUsername(name: Username): Reply<ServiceId.Aci?> =
+        nobody({ UnauthUsernamesService(it).lookUpUsernameHash(name.hash).await().reply { aci -> aci } }, { Reply.Later() })
+
+    override suspend fun byUsernameLink(handle: UUID, entropy: ByteArray): Reply<Username?> {
+        val reply = nobody({ UnauthUsernamesService(it).lookUpUsernameLink(handle, entropy).await().reply { name -> name } }, { Reply.Later() })
+        // What cannot be opened leads to nobody either.
+        return if (reply is Reply.No && reply.status == 400) Reply.Ok(null) else reply
+    }
+
+    override suspend fun changeProfile(key: ProfileKey, edit: (Profile) -> Profile): Reply<Profile> {
+        val me = ServiceId.Aci.parseFromString(store.read { this[Account.ACI]!! })
+        val service = AuthProfilesService(connection.ours ?: return Reply.Later())
+        var version: ProfileKeyVersion? = key.getProfileKeyVersion(me)
+        repeat(TRIES) {
+            val now = when (val result = service.getProfile(me, key, null, pictures).await()) {
+                is RequestResult.Success -> result.result
+                is RequestResult.RetryableNetworkError -> return Reply.Later(result.retryAfter?.toMillis())
+                is RequestResult.ApplicationError -> return Reply.No(0, result.cause.javaClass.simpleName)
+                // Whoever never had a profile gets one now.
+                is RequestResult.NonSuccess -> null
+            }
+            val new = edit(now?.profile ?: Profile("", "", "", "", null, false, null, emptyList())).let { it.copy(phoneNumberSharing = it.phoneNumberSharing ?: false) }
+            when (val result = service.setProfile(me, key, new, now?.v2DataHash, version, pictures).await()) {
+                is RequestResult.Success -> return Reply.Ok(new)
+                is RequestResult.RetryableNetworkError -> return Reply.Later(result.retryAfter?.toMillis())
+                is RequestResult.ApplicationError -> return Reply.No(0, result.cause.javaClass.simpleName)
+                is RequestResult.NonSuccess -> when (val error = result.error) {
+                    // Another device was faster.
+                    is SetProfileException.ExpectedDataWriteConflict -> Unit
+                    // The account has another profile key by now, and the server would lose the profile that goes with it.
+                    is SetProfileException.ExpectedVersionWriteConflict -> if (error.currentProfileVersion == null) version = null else return Reply.No(409, "old profile key")
+                    else -> return Reply.No(400, error.javaClass.simpleName)
+                }
+            }
+        }
+        return Reply.Later()
+    }
+
+    override suspend fun reserveUsername(names: List<Username>): Reply<Username> =
+        ours { AuthUsernamesService(it).reserveUsernameHash(names.map { name -> name.hash }) }.reply { hash -> names.first { it.hash == hash } }
+
+    override suspend fun takeUsername(name: Username, link: ByteArray): Reply<UUID> = ours { AuthUsernamesService(it).confirmUsername(name, link) }.reply { it }
+
+    override suspend fun dropUsername(): Reply<Unit> = ours { AuthUsernamesService(it).deleteUsernameHash() }.reply { }
 
     override suspend fun uploadPlace(size: Long): Reply<UploadPlace> {
         val chat = connection.ours ?: return Reply.Later()
@@ -232,5 +312,7 @@ internal class LibsignalService(private val connection: Connection, private val 
 
     private companion object {
         const val CHALLENGE = 3_600_000L
+        const val TRIES = 4
+        val JSON = Json { ignoreUnknownKeys = true }
     }
 }

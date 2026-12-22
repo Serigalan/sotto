@@ -19,6 +19,12 @@ internal fun aciBytes(aci: String): ByteString = UUID.fromString(aci).let { id -
     ByteBuffer.allocate(16).putLong(id.mostSignificantBits).putLong(id.leastSignificantBits).array().toByteString()
 }
 
+/** An address as bytes: of an account like its ACI, of a phone number with one byte before it that says so. */
+internal fun addressBytes(address: String): ByteString = ServiceId.parseFromString(address).toServiceIdBinary().toByteString()
+
+/** Whoever is named in one of two fields, by account or by phone number. */
+internal fun addressOf(binary: ByteString?, text: String?): String? = serviceId(binary, text)?.toServiceIdString()
+
 /** The ACI in one of two fields, or null if there is none or it makes no sense. */
 internal fun aciOf(binary: ByteString?, text: String?): String? = serviceId(binary, text)?.takeIf { it is ServiceId.Aci }?.toServiceIdString()
 

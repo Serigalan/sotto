@@ -7,8 +7,15 @@ import com.serigalan.sotto.store.SottoDb
 object Shared {
     /** Pins, and settings and names of the account itself. */
     const val ACCOUNT = "account"
-    fun person(row: Long) = "person:$row"
-    fun group(id: String) = "group:$id"
+    fun person(row: Long) = "$PERSON$row"
+    fun group(id: String) = "$GROUP$id"
+
+    /** The row of the person, or the id of the group, such a name is about. */
+    fun personIn(what: String): Long? = if (what.startsWith(PERSON)) what.removePrefix(PERSON).toLongOrNull() else null
+    fun groupIn(what: String): String? = if (what.startsWith(GROUP)) what.removePrefix(GROUP) else null
+
+    private const val PERSON = "person:"
+    private const val GROUP = "group:"
 }
 
 /** The archive, the unread mark and the like of a chat were changed here; the other devices are to follow. */

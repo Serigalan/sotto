@@ -137,7 +137,7 @@ internal class ChatMedia(private val parts: Parts, private val chat: Long, priva
         say(R.string.no_map)
     }
 
-    fun link(url: String) = parts.nav.open(WebPage(parts, WebContent.Address(url)))
+    fun link(url: String) = parts.nav.open(pageOf(parts, url) ?: WebPage(parts, WebContent.Address(url)))
 
     // Voice notes are recorded in place of the line to write in.
 

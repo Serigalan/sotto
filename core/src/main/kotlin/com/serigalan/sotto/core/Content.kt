@@ -123,7 +123,7 @@ data class SentCopy(
     val to: String?,
     val sentAt: Long,
     val content: ChatContent,
-    /** Who got it, and whether sealed. */
+    /** The addresses of those who got it, and whether sealed. */
     val reached: Map<String, Boolean>,
     /** Since when a disappearing message runs. */
     val timerSince: Long? = null,
@@ -154,8 +154,8 @@ data class Choices(val readReceipts: Boolean?, val typing: Boolean?, val linkPre
 
 /** Messages or whole chats were deleted on another device of ours, only for ourselves. */
 data class DeletedForMe(val chats: List<Gone>) : SyncContent {
-    /** The chat, by person or group, and its messages; a null list means all of it. */
-    data class Gone(val aci: String?, val group: String?, val marks: List<Mark>?)
+    /** The chat, by the address of a person or by group, and its messages; a null list means all of it. */
+    data class Gone(val person: String?, val group: String?, val marks: List<Mark>?)
 }
 
 data class VerifiedCopy(val aci: String, val key: Bytes, val verified: Boolean) : SyncContent

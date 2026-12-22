@@ -10,6 +10,8 @@ import okio.ByteString.Companion.toByteString
 import org.signal.libsignal.metadata.certificate.CertificateValidator
 import org.signal.libsignal.metadata.certificate.SenderCertificate
 import org.signal.libsignal.metadata.certificate.ServerCertificate
+import org.signal.libsignal.net.Profile
+import org.signal.libsignal.protocol.IdentityKey
 import org.signal.libsignal.protocol.IdentityKeyPair
 import org.signal.libsignal.protocol.ServiceId
 import org.signal.libsignal.protocol.ecc.ECKeyPair
@@ -18,6 +20,7 @@ import org.signal.libsignal.protocol.state.KyberPreKeyRecord
 import org.signal.libsignal.protocol.state.PreKeyBundle
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
+import org.signal.libsignal.usernames.Username
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
 import org.signal.libsignal.zkgroup.ServerPublicParams
 import org.signal.libsignal.zkgroup.profiles.ExpiringProfileKeyCredential
@@ -34,16 +37,31 @@ internal class FakeSignal(private val clock: Clock) {
     private val server = ServerCertificate(root.privateKey, 1, signer.publicKey)
     val validator = CertificateValidator(root.publicKey)
 
-    class Device(val number: Int, val registration: Int, val deliver: suspend (ByteArray, Long) -> Unit) {
+    /** What a device left for one of the two identities of its account. */
+    class Keys {
         val plain = ArrayDeque<PreKeyRecord>()
         val quantum = ArrayDeque<KyberPreKeyRecord>()
         var signed: SignedPreKeyRecord? = null
         var lastResort: KyberPreKeyRecord? = null
     }
 
+    class Device(val number: Int, val registration: Int, val deliver: suspend (ByteArray, Long) -> Unit) {
+        val keys = ServiceId.Kind.entries.associateWith { Keys() }
+
+        /** Those of the account itself. */
+        val own get() = keys.getValue(ServiceId.Kind.ACI)
+    }
+
     class Account(var identity: IdentityKeyPair, val profileKey: ByteArray) {
         val devices = LinkedHashMap<Int, Device>()
-        var name = ""
+        var profile = Profile("", "", "", "", null, null, null, emptyList())
+        var username: Username? = null
+        var usernameLink: Pair<UUID, ByteArray>? = null
+
+        /** What stands for the phone number, with keys of its own. */
+        val pni = aci()
+        val pniIdentity: IdentityKeyPair = IdentityKeyPair.generate()
+        var number: String? = null
     }
 
     val accounts = HashMap<String, Account>()
@@ -63,7 +81,7 @@ internal class FakeSignal(private val clock: Clock) {
     /** Everything is refused with this until it is taken away. */
     var trouble: Handed? = null
 
-    private fun account(id: ServiceId) = accounts[id.toServiceIdString()]
+    private fun account(id: ServiceId) = if (id is ServiceId.Pni) accounts.values.find { "PNI:${it.pni}" == id.toServiceIdString() } else accounts[id.toServiceIdString()]
 
     private fun <T> mismatch(to: ServiceId, account: Account, messages: List<ForDevice<T>>, without: Int? = null): Handed.Devices? {
         val real = account.devices.filterKeys { it != without }
@@ -96,16 +114,17 @@ internal class FakeSignal(private val clock: Clock) {
         override suspend fun bundles(of: ServiceId, device: Int?, access: Access?): Reply<Bundles> {
             val account = account(of) ?: return Reply.No(404)
             val devices = account.devices.values.filter { device == null || it.number == device }.ifEmpty { return Reply.No(404) }
-            return Reply.Ok(Bundles(account.identity.publicKey, devices.map { bundle(account, it) }))
+            val identity = (if (of is ServiceId.Pni) account.pniIdentity else account.identity).publicKey
+            return Reply.Ok(Bundles(identity, devices.map { bundle(identity, it, it.keys.getValue(of.kind)) }))
         }
 
-        private fun bundle(account: Account, device: Device): PreKeyBundle {
-            val once = device.plain.removeFirstOrNull()
-            val kyber = device.quantum.removeFirstOrNull() ?: device.lastResort!!
-            val signed = device.signed!!
+        private fun bundle(identity: IdentityKey, device: Device, keys: Keys): PreKeyBundle {
+            val once = keys.plain.removeFirstOrNull()
+            val kyber = keys.quantum.removeFirstOrNull() ?: keys.lastResort!!
+            val signed = keys.signed!!
             return PreKeyBundle(
                 device.registration, device.number, once?.id ?: PreKeyBundle.NULL_PRE_KEY_ID, once?.keyPair?.publicKey,
-                signed.id, signed.keyPair.publicKey, signed.signature, account.identity.publicKey, kyber.id, kyber.keyPair.publicKey, kyber.signature,
+                signed.id, signed.keyPair.publicKey, signed.signature, identity, kyber.id, kyber.keyPair.publicKey, kyber.signature,
             )
         }
 
@@ -125,6 +144,11 @@ internal class FakeSignal(private val clock: Clock) {
             mismatch(to, account, messages)?.let { return it }
             open++
             for (m in messages) deliver(to, account.devices.getValue(m.device), type(m.message), m.message.serialize(), sentAt, aci to number)
+            // The server knows who sent it, so it is the one to say that it arrived.
+            if (messages.any { it.message.type != CiphertextMessage.PLAINTEXT_CONTENT_TYPE }) {
+                val receipt = Envelope(type = Envelope.Type.SERVER_DELIVERY_RECEIPT, destinationServiceId = aci, clientTimestamp = sentAt, sourceServiceId = to.toServiceIdString(), sourceDeviceId = 1)
+                for (device in own.devices.values) device.deliver(receipt.encode(), clock.now())
+            }
             return Handed.Ok
         }
 
@@ -152,36 +176,68 @@ internal class FakeSignal(private val clock: Clock) {
         override suspend fun certificate(): Reply<SenderCertificate> =
             Reply.Ok(server.issue(signer.privateKey, aci, Optional.empty(), number, own.identity.publicKey.publicKey, clock.now() + 7 * 24 * 3_600_000L))
 
-        override suspend fun keyCounts(kind: ServiceId.Kind): Reply<KeyCounts> =
-            own.devices.getValue(number).let { Reply.Ok(if (kind == ServiceId.Kind.ACI) KeyCounts(it.plain.size, it.quantum.size) else KeyCounts(100, 100)) }
+        private fun keys(kind: ServiceId.Kind) = own.devices.getValue(number).keys.getValue(kind)
+
+        override suspend fun keyCounts(kind: ServiceId.Kind): Reply<KeyCounts> = keys(kind).let { Reply.Ok(KeyCounts(it.plain.size, it.quantum.size)) }
 
         override suspend fun leaveKeys(kind: ServiceId.Kind, plain: List<PreKeyRecord>, quantum: List<KyberPreKeyRecord>): Reply<Unit> {
-            val device = own.devices.getValue(number)
-            if (kind == ServiceId.Kind.ACI) {
-                if (plain.isNotEmpty()) device.plain.apply { clear(); addAll(plain) }
-                if (quantum.isNotEmpty()) device.quantum.apply { clear(); addAll(quantum) }
-            }
+            if (plain.isNotEmpty()) keys(kind).plain.apply { clear(); addAll(plain) }
+            if (quantum.isNotEmpty()) keys(kind).quantum.apply { clear(); addAll(quantum) }
             return Reply.Ok(Unit)
         }
 
         override suspend fun leaveLastingKeys(kind: ServiceId.Kind, signed: SignedPreKeyRecord, lastResort: KyberPreKeyRecord): Reply<Unit> {
-            if (kind == ServiceId.Kind.ACI) own.devices.getValue(number).let {
-                it.signed = signed
-                it.lastResort = lastResort
-            }
+            keys(kind).signed = signed
+            keys(kind).lastResort = lastResort
             return Reply.Ok(Unit)
         }
 
         override suspend fun profile(of: ServiceId.Aci, key: ProfileKey, access: Access?): Reply<Told> {
             val account = account(of) ?: return Reply.No(404)
-            return if (key.serialize().contentEquals(account.profileKey)) Reply.Ok(Told(account.name, "", "", account.identity.publicKey)) else Reply.No(404)
+            if (!key.serialize().contentEquals(account.profileKey)) return Reply.No(404)
+            return Reply.Ok(account.profile.run { Told(givenName, familyName, about, account.identity.publicKey) })
+        }
+
+        override suspend fun byNumber(number: String, known: Map<ServiceId.Aci, ProfileKey>): Reply<Pair<ServiceId.Aci?, ServiceId.Pni?>> {
+            val (aci, account) = accounts.entries.find { it.value.number == number } ?: return Reply.Ok(null to null)
+            val id = ServiceId.Aci.parseFromString(aci)
+            return Reply.Ok(id.takeIf { known[it]?.serialize().contentEquals(account.profileKey) } to ServiceId.Pni.parseFromString("PNI:${account.pni}"))
+        }
+
+        override suspend fun byUsername(name: Username): Reply<ServiceId.Aci?> =
+            Reply.Ok(accounts.entries.find { it.value.username?.hash == name.hash }?.key?.let { ServiceId.Aci.parseFromString(it) })
+
+        override suspend fun byUsernameLink(handle: UUID, entropy: ByteArray): Reply<Username?> {
+            val link = accounts.values.firstNotNullOfOrNull { it.usernameLink?.takeIf { link -> link.first == handle } } ?: return Reply.Ok(null)
+            return Reply.Ok(Username.fromLink(Username.UsernameLink(entropy, link.second)))
+        }
+
+        override suspend fun changeProfile(key: ProfileKey, edit: (Profile) -> Profile): Reply<Profile> {
+            if (!key.serialize().contentEquals(own.profileKey)) return Reply.No(409)
+            own.profile = edit(own.profile)
+            return Reply.Ok(own.profile)
+        }
+
+        override suspend fun reserveUsername(names: List<Username>): Reply<Username> =
+            names.find { name -> accounts.values.none { it !== own && it.username?.hash == name.hash } }?.let { Reply.Ok(it) } ?: Reply.No(409)
+
+        override suspend fun takeUsername(name: Username, link: ByteArray): Reply<UUID> {
+            own.username = name
+            own.usernameLink = UUID.randomUUID() to link
+            return Reply.Ok(own.usernameLink!!.first)
+        }
+
+        override suspend fun dropUsername(): Reply<Unit> {
+            own.username = null
+            own.usernameLink = null
+            return Reply.Ok(Unit)
         }
 
         override suspend fun uploadPlace(size: Long): Reply<UploadPlace> = Reply.Ok(files.place())
 
         override suspend fun ownDevices(): Reply<List<Int>> = Reply.Ok(own.devices.keys.filter { it != number })
         override suspend fun ask(method: String, path: String, json: String?, asOurselves: Boolean, headers: Map<String, String>, timeout: Int): Reply<Raw> =
-            if (path.startsWith("/v1/certificate/auth/group?")) Reply.Ok(Raw(200, groups.passes(aci).encodeToByteArray(), emptyMap())) else Reply.No(404)
+            if (path.startsWith("/v1/certificate/auth/group?")) Reply.Ok(Raw(200, groups.passes(aci, own.pni).encodeToByteArray(), emptyMap())) else Reply.No(404)
 
         override suspend fun credential(of: ServiceId.Aci, key: ProfileKey, parameters: ServerPublicParams): Reply<ExpiringProfileKeyCredential> =
             if (account(of)?.profileKey?.contentEquals(key.serialize()) == true) Reply.Ok(groups.credential(of, key)) else Reply.No(401)

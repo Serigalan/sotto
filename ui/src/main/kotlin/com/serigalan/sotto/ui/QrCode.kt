@@ -17,10 +17,13 @@ import com.google.zxing.qrcode.encoder.QRCode
 import com.serigalan.kompakt.kit.Ink
 import kotlin.math.floor
 
-/** [content] as a QR code, in whole pixels, so that e-ink shows its edges sharp. */
+/**
+ * [content] as a QR code, in whole pixels, so that e-ink shows its edges sharp. With [bytes] each letter stands for one
+ * byte, in the order of ISO 8859-1, and not for a letter.
+ */
 @Composable
-fun QrCode(content: String, description: String, modifier: Modifier = Modifier) {
-    val code = remember(content) { encode(content) }
+fun QrCode(content: String, description: String, modifier: Modifier = Modifier, bytes: Boolean = false) {
+    val code = remember(content) { encode(content, if (bytes) "ISO-8859-1" else "UTF-8") }
     Canvas(modifier.aspectRatio(1f).semantics { contentDescription = description }) {
         val side = code.matrix.width
         val pixel = floor(size.minDimension / side).coerceAtLeast(1f)
@@ -41,4 +44,4 @@ fun QrCode(content: String, description: String, modifier: Modifier = Modifier) 
     }
 }
 
-private fun encode(content: String): QRCode = Encoder.encode(content, ErrorCorrectionLevel.L, mapOf(EncodeHintType.CHARACTER_SET to "UTF-8"))
+private fun encode(content: String, signs: String): QRCode = Encoder.encode(content, ErrorCorrectionLevel.L, mapOf(EncodeHintType.CHARACTER_SET to signs))

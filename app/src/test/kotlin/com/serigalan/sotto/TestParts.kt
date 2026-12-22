@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.serigalan.sotto
+
+import com.serigalan.sotto.core.Bytes
+import com.serigalan.sotto.core.FindResult
+import com.serigalan.sotto.core.Finding
+import com.serigalan.sotto.core.GroupEdit
+import com.serigalan.sotto.core.GroupEditing
+import com.serigalan.sotto.core.GroupLinkResult
+import com.serigalan.sotto.core.GroupPreview
+import com.serigalan.sotto.core.GroupRef
+import com.serigalan.sotto.core.GroupResult
+import com.serigalan.sotto.core.ProfileEditing
+import com.serigalan.sotto.core.ProfileResult
+import com.serigalan.sotto.core.SafetyNumber
+import com.serigalan.sotto.core.SafetyNumbers
+import com.serigalan.sotto.core.Wanted
+import com.serigalan.sotto.core.changedProfile
+import com.serigalan.sotto.core.changedUsername
+import com.serigalan.sotto.core.chatOf
+import com.serigalan.sotto.core.get
+import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.person
+import com.serigalan.sotto.core.self
+import com.serigalan.sotto.model.Role
+import com.serigalan.sotto.model.Standing
+import com.serigalan.sotto.store.SottoDb
+import com.serigalan.sotto.store.Store
+
+/** The app without a connection, but with someone in place of Signal who does at once what is asked for. */
+class TestParts(app: App, store: Store) : Parts(app, store) {
+    /** What was asked of groups, in order. */
+    val edits = ArrayList<GroupEdit>()
+
+    /** Set to have the next change go wrong. */
+    var trouble: GroupResult? = null
+
+    override val groups = object : GroupEditing {
+        override suspend fun edit(group: String, edit: GroupEdit): GroupResult {
+            trouble?.let { return it.also { trouble = null } }
+            edits += edit
+            store.write { apply(group, edit) }
+            return GroupResult.DONE
+        }
+
+        private fun SottoDb.state(id: String, title: String, about: String, onlyAdmins: Boolean, open: Boolean, asks: Boolean, standing: Standing) =
+            grpQueries.setState(1, title, about, onlyAdmins, false, false, null, open, asks, standing, null, id)
+
+        private fun SottoDb.apply(id: String, edit: GroupEdit) {
+            val now = grpQueries.byId(id).executeAsOne()
+            fun put(title: String = now.title, about: String = now.about, only: Boolean = now.only_admins_write, open: Boolean = now.link_open, asks: Boolean = now.link_asks, standing: Standing = now.standing) =
+                state(id, title, about, only, open, asks, standing)
+            when (edit) {
+                is GroupEdit.Rename -> put(title = edit.title)
+                is GroupEdit.Describe -> put(about = edit.text)
+                is GroupEdit.OnlyAdminsWrite -> put(only = edit.on)
+                is GroupEdit.Link -> put(open = edit.open, asks = edit.asks)
+                is GroupEdit.Timer -> chatQueries.setTimer(edit.seconds, 1, chatQueries.byGroup(id).executeAsOne().id)
+                is GroupEdit.Add -> for (person in edit.people) grpQueries.putMember(id, person, Role.MEMBER, null, 0)
+                is GroupEdit.Remove -> grpQueries.dropMember(id, edit.person)
+                is GroupEdit.SetAdmin -> grpQueries.putMember(id, edit.person, if (edit.admin) Role.ADMIN else Role.MEMBER, null, 0)
+                is GroupEdit.Approve -> grpQueries.putMember(id, edit.person, Role.MEMBER, null, 0)
+                GroupEdit.AcceptInvitation -> put(standing = Standing.MEMBER)
+                is GroupEdit.Leave, GroupEdit.Withdraw -> put(standing = Standing.GONE)
+                GroupEdit.NewLink -> Unit
+            }
+        }
+
+        override suspend fun create(title: String, people: List<Long>, timer: Long): Long = store.write {
+            val chat = chatOf(GroupRef("new", Bytes(ByteArray(32)), 0))
+            state("new", title, "", onlyAdmins = false, open = false, asks = false, standing = Standing.ADMIN)
+            grpQueries.putMember("new", self, Role.ADMIN, null, 0)
+            for (person in people) grpQueries.putMember("new", person, Role.MEMBER, null, 0)
+            chatQueries.touch(app.clock.now(), chat)
+            chat
+        }
+
+        override suspend fun link(group: String) = "https://signal.group/#$group"
+
+        override suspend fun look(link: String): GroupLinkResult =
+            if (link.endsWith("chor")) GroupLinkResult.Found(GroupPreview("Chor", "Wir singen dienstags.", 23, asks = true, waiting = false, chat = null)) else GroupLinkResult.Not.NOT_ACTIVE
+
+        override suspend fun join(link: String): GroupLinkResult = GroupLinkResult.Joined(
+            store.write {
+                chatOf(GroupRef("chor", Bytes(ByteArray(32)), 0)).also { state("chor", "Chor", "", onlyAdmins = false, open = false, asks = false, standing = Standing.ASKING) }
+            },
+        )
+    }
+
+    override val finding = Finding { wanted ->
+        when {
+            wanted == Wanted.Username("clara.19") -> FindResult.Found(store.write { person(CLARA).also { personQueries.setUsername("clara.19", it) } })
+            wanted == Wanted.Number("+491515550102") -> FindResult.Found(store.write { person(null, "00000000-0000-4000-8000-0000000000ff", "+491515550102") })
+            wanted is Wanted.Username && '.' !in wanted.name -> FindResult.Not.WRONG
+            else -> FindResult.Not.NOBODY
+        }
+    }
+
+    override val profile = object : ProfileEditing {
+        override suspend fun rename(given: String, family: String): ProfileResult {
+            store.write { changedProfile(app.clock.now(), given, family, personQueries.byId(self).executeAsOne().about.orEmpty()) }
+            return ProfileResult.DONE
+        }
+
+        override suspend fun describe(about: String): ProfileResult {
+            store.write { changedProfile(app.clock.now(), this[Account.GIVEN_NAME].orEmpty(), this[Account.FAMILY_NAME].orEmpty(), about) }
+            return ProfileResult.DONE
+        }
+
+        override suspend fun setUsername(name: String, number: String): ProfileResult {
+            if (name == "ada") return ProfileResult.TAKEN
+            store.write { changedUsername(app.clock.now(), "$name.${number.ifEmpty { "42" }}", Bytes(ByteArray(48))) }
+            return ProfileResult.DONE
+        }
+
+        override suspend fun dropUsername(): ProfileResult {
+            store.write { changedUsername(app.clock.now(), null, null) }
+            return ProfileResult.DONE
+        }
+    }
+
+    override val safety = object : SafetyNumbers {
+        override suspend fun with(person: Long) = SafetyNumber("1234567890".repeat(6), Bytes(ByteArray(70)))
+        override suspend fun compare(person: Long, scanned: ByteArray) = true
+    }
+
+    companion object {
+        const val CLARA = "00000000-0000-4000-8000-00000000000c"
+    }
+}

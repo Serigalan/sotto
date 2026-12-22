@@ -21,7 +21,7 @@ class Sending(private val store: Store, private val post: Post, private val uplo
         val plan = store.read {
             val row = messageQueries.byId(work.message).executeAsOneOrNull() ?: return@read null
             val waiting = messageQueries.deliveries(row.id).executeAsList().filter { it.state == MessageState.WAITING }
-            val people = waiting.mapNotNull { d -> d.aci?.let { d.person to it } }.toMap()
+            val people = waiting.mapNotNull { d -> d.address?.let { d.person to it } }.toMap()
             val group = groupRef(row.chat)
             Plan(people, group, Written(group, draftOf(row)), row.sent_at, row.received_at)
         } ?: return Outcome.Done
@@ -85,7 +85,7 @@ class Sending(private val store: Store, private val post: Post, private val uplo
         val plan = store.read {
             val content = contentOf(work.chat, work.change) ?: return@read null
             val left = work.left ?: others(work.chat)
-            Plan(left.mapNotNull { p -> aciOrNull(p)?.let { p to it } }.toMap(), content.group, content, work.sentAt, 0)
+            Plan(left.mapNotNull { p -> addressOf(p)?.let { p to it } }.toMap(), content.group, content, work.sentAt, 0)
         } ?: return Outcome.Done
         val how = if (work.change is Change.ShowKey) How.QUIET else How.NORMAL
         val results = deliver(plan.people, plan.group, plan.content, plan.sentAt, how)
@@ -123,14 +123,14 @@ class Sending(private val store: Store, private val post: Post, private val uplo
             val chat = chatQueries.byId(row.chat).executeAsOne()
             val reached = messageQueries.deliveries(row.id).executeAsList()
                 .filter { it.state != MessageState.WAITING && it.state != MessageState.FAILED }
-                .mapNotNull { d -> d.aci?.let { it to d.was_sealed } }.toMap()
+                .mapNotNull { d -> d.address?.let { it to d.was_sealed } }.toMap()
             SentCopy(
-                to = chat.person?.let(::aciOrNull), sentAt = row.sent_at, content = Written(groupRef(row.chat), draftOf(row)), reached = reached,
+                to = chat.person?.let(::addressOf), sentAt = row.sent_at, content = Written(groupRef(row.chat), draftOf(row)), reached = reached,
                 timerSince = row.expires_at?.let { it - row.timer * 1000 },
             )
         }
         is News.Said -> contentOf(news.chat, news.change)?.let {
-            SentCopy(chatQueries.byId(news.chat).executeAsOne().person?.let(::aciOrNull), news.sentAt, it, news.reached)
+            SentCopy(chatQueries.byId(news.chat).executeAsOne().person?.let(::addressOf), news.sentAt, it, news.reached)
         }
         is News.Read -> ReadCopy(news.marks.map { Mark(it.first, it.second) })
         News.Blocked -> BlockedList(
@@ -142,7 +142,7 @@ class Sending(private val store: Store, private val post: Post, private val uplo
         is News.Viewed -> Mark(news.author, news.sentAt).let { if (news.once) OnceOpened(it) else ViewedCopy(listOf(it)) }
         is News.Answered -> RequestAnswered(news.aci, news.group, news.answer)
         is News.Changed -> ReadAgain(news.what)
-        is News.Deleted -> DeletedForMe(listOf(DeletedForMe.Gone(news.aci, news.group, news.marks?.map { Mark(it.first, it.second) })))
+        is News.Deleted -> DeletedForMe(listOf(DeletedForMe.Gone(news.person, news.group, news.marks?.map { Mark(it.first, it.second) })))
         is News.Wanted -> Ask(news.what)
     }
 

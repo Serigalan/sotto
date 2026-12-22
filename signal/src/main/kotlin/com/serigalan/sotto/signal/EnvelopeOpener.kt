@@ -7,9 +7,11 @@ import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.Letter
 import com.serigalan.sotto.core.Opened
 import com.serigalan.sotto.core.Opener
+import com.serigalan.sotto.core.PNI
 import com.serigalan.sotto.core.Receipt
 import com.serigalan.sotto.core.Sender
 import com.serigalan.sotto.core.get
+import com.serigalan.sotto.core.person
 import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.store.SottoDb
 import java.io.IOException
@@ -22,6 +24,7 @@ import org.signal.libsignal.metadata.SelfSendException
 import org.signal.libsignal.metadata.certificate.CertificateValidator
 import org.signal.libsignal.metadata.protocol.UnidentifiedSenderMessageContent
 import org.signal.libsignal.protocol.DuplicateMessageException
+import org.signal.libsignal.protocol.IdentityKey
 import org.signal.libsignal.protocol.InvalidMessageException
 import org.signal.libsignal.protocol.InvalidVersionException
 import org.signal.libsignal.protocol.LegacyMessageException
@@ -36,6 +39,7 @@ import org.signal.libsignal.protocol.message.SenderKeyDistributionMessage
 import org.signal.libsignal.protocol.message.SignalMessage
 import org.whispersystems.signalservice.internal.push.Content
 import org.whispersystems.signalservice.internal.push.Envelope
+import org.whispersystems.signalservice.internal.push.PniSignatureMessage
 
 /** Opens what Signal delivered, with the keys of whichever identity it is addressed to. */
 internal class EnvelopeOpener(private val clock: Clock, private val validator: CertificateValidator) : Opener {
@@ -54,8 +58,9 @@ internal class EnvelopeOpener(private val clock: Clock, private val validator: C
         val source = aciOf(wire.sourceServiceIdBinary, wire.sourceServiceId)
         val device = wire.sourceDeviceId ?: 0
         if (wire.type == Envelope.Type.SERVER_DELIVERY_RECEIPT) {
-            if (source == null) return Opened.Skip
-            return Opened.Read(Letter(Sender(source, device), sentAt, serverAt, Receipt(Receipt.Kind.DELIVERED, listOf(sentAt)), sealed = false))
+            // Here it is whoever the message was addressed to, which may have been a phone number.
+            val from = addressOf(wire.sourceServiceIdBinary, wire.sourceServiceId) ?: return Opened.Skip
+            return Opened.Read(Letter(Sender(from, device), sentAt, serverAt, Receipt(Receipt.Kind.DELIVERED, listOf(sentAt)), sealed = false))
         }
         val bytes = wire.content?.toByteArray() ?: return Opened.Skip
         val ring = Keyring(db, owner, clock.now())
@@ -65,7 +70,7 @@ internal class EnvelopeOpener(private val clock: Clock, private val validator: C
         } catch (e: Exception) {
             return failed(ring, e, wire.type, source?.let { Sender(it, device) }, bytes, sentAt)
         }
-        return read(ring, plain, sentAt, serverAt)
+        return read(db, ring, plain, sentAt, serverAt)
     }
 
     /** Which identity is meant; null when it is none of ours. */
@@ -95,12 +100,14 @@ internal class EnvelopeOpener(private val clock: Clock, private val validator: C
         return Plain(sender, padded, sealed = false)
     }
 
-    private fun read(ring: Keyring, plain: Plain, sentAt: Long, serverAt: Long): Opened {
+    private fun read(db: SottoDb, ring: Keyring, plain: Plain, sentAt: Long, serverAt: Long): Opened {
         val wire = try {
             Content.ADAPTER.decode(Padding.strip(plain.padded))
         } catch (_: IOException) {
             return Opened.Skip
         }
+        if (ring.owner == Owner.PNI) db.personQueries.setWantsProof(true, db.person(plain.sender.aci))
+        wire.pniSignatureMessage?.let { db.believe(it, plain.sender.aci) }
         wire.senderKeyDistributionMessage?.let { key ->
             try {
                 GroupSessionBuilder(ring).process(SignalProtocolAddress(plain.sender.aci, plain.sender.device), SenderKeyDistributionMessage(key.toByteArray()))
@@ -113,6 +120,15 @@ internal class EnvelopeOpener(private val clock: Clock, private val validator: C
         if (data?.timestamp != null && data.timestamp != sentAt) return Opened.Skip
         val content = FromWire.read(wire) ?: return Opened.Skip
         return Opened.Read(Letter(plain.sender, sentAt, serverAt, content, plain.sealed, data?.profileKey?.kept()))
+    }
+
+    /** Someone we know by the phone number only answers with the account. What the number's key signed is the proof. */
+    private fun SottoDb.believe(proof: PniSignatureMessage, aci: String) {
+        val pni = proof.pni?.takeIf { it.size == 16 }?.let { aciOf(it, null) } ?: return
+        val ofNumber = keysQueries.identityOf(Owner.ACI, PNI + pni).executeAsOneOrNull() ?: return
+        val ofAccount = keysQueries.identityOf(Owner.ACI, aci).executeAsOneOrNull() ?: return
+        val signature = proof.signature?.toByteArray() ?: return
+        if (IdentityKey(ofNumber.key).verifyAlternateIdentity(IdentityKey(ofAccount.key), signature)) person(aci, pni)
     }
 
     private fun failed(ring: Keyring, e: Exception, type: Envelope.Type?, source: Sender?, bytes: ByteArray, sentAt: Long): Opened = when (e) {

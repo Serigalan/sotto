@@ -31,10 +31,10 @@ internal fun String.plain(): String = replace("\\", "\\\\").replace("%", "\\%").
 /** The digits of a number that is looked for, however it is written; what cannot be found if there are none. */
 internal fun String.digits(): String = filter(Char::isDigit).trimStart('0').ifEmpty { "none" }
 
-/** Opens the chat with someone, in place of the page that led to it. */
-internal suspend fun Page.openChatWith(parts: Parts, person: Long) {
+/** Opens the chat with someone; from there it goes back to the list of chats, or with [above] to the page that led to it. */
+internal suspend fun openChatWith(parts: Parts, person: Long, above: Boolean = false) {
     val chat = parts.store.write { chatWith(person) }
-    parts.nav.open(ChatPage(parts, chat), replace = this is ContactsPage)
+    if (above) parts.nav.open(ChatPage(parts, chat)) else parts.nav.openChat(chat)
 }
 
 /** Whom to write to. */
@@ -89,7 +89,7 @@ class SearchPage(parts: Parts) : Page(parts) {
         val text by search.collectAsStateWithLifecycle()
         val now by found.collectAsStateWithLifecycle()
         SearchScreen(text, now, { search.value = it }, { nav.back() }, { nav.open(FoundPage(parts, text.trim())) }) { id ->
-            if (id >= 0) nav.open(ChatPage(parts, id)) else scope.launch { openChatWith(parts, -id) }
+            if (id >= 0) nav.open(ChatPage(parts, id)) else scope.launch { openChatWith(parts, -id, above = true) }
         }
     }
 }

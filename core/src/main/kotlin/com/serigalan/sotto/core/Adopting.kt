@@ -34,6 +34,7 @@ class KnownAccount(
     val givenName: String,
     val familyName: String,
     val username: String?,
+    val usernameLink: Bytes?,
     val profileKey: Bytes?,
     val readReceipts: Boolean,
     val typing: Boolean,
@@ -98,6 +99,7 @@ fun SottoDb.adopt(account: KnownAccount) {
     this[Account.GIVEN_NAME] = account.givenName
     this[Account.FAMILY_NAME] = account.familyName
     this[Account.USERNAME] = account.username.orEmpty()
+    this[Account.USERNAME_LINK] = account.usernameLink
     val before = personQueries.byId(me).executeAsOne()
     personQueries.setProfile(listOf(account.givenName, account.familyName).filter { it.isNotBlank() }.joinToString(" "), before.about, before.profile_at, me)
     personQueries.setUsername(account.username?.ifEmpty { null }, me)
@@ -168,7 +170,7 @@ fun SottoDb.adopt(id: String, state: GroupState, by: Long?, now: Long) {
         // Someone put us into it just now, or it was made on another device of ours. Otherwise it is only new to this phone.
         if (by == me) chatQueries.touch(now, chat.id)
         else if (by != null && (standing.isIn || standing == Standing.INVITED)) {
-            addEvent(chat.id, by, Event.Group(if (standing.isIn) GroupNews.ADDED else GroupNews.INVITED, by, listOf(me)), now, now)
+            addEvent(chat.id, by, Event.Group(if (standing.isIn) GroupNews.ADDED else GroupNews.INVITED, by, listOf(me)), now, now, unread = true)
         }
         return
     }

@@ -45,7 +45,6 @@
     <string name="not_a_member">Du kannst keine Nachrichten an diese Gruppe senden, da du kein Gruppenmitglied mehr bist.</string>
     <string name="only_admins_write">Nur Admins können Nachrichten senden.</string>
     <string name="is_blocked">Du hast diese Unterhaltung blockiert.</string>
-    <string name="is_invited">Du wurdest in diese Gruppe eingeladen. Nimm die Einladung in Signal an.</string>
     <string name="group_loading">Die Gruppe wird noch geladen…</string>
     <string name="request_sent">Deine Beitrittsanfrage wurde an den Gruppen-Admin gesendet.</string>
     <string name="request_title">%1$s möchte dir schreiben</string>

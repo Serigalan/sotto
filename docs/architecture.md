@@ -44,6 +44,28 @@ profiles, groups and the account's storage go the same way, so there is one plac
 A message counts as sent once it reached everyone; for each recipient it is kept how it fared. The state of the
 encryption is saved before anything encrypted with it leaves the phone.
 
+Some things are kept on Signal's servers and nowhere else: who is in a group and what it is called, our profile, our
+username. Changing them works at once or not at all, so they do not go through the list. The interfaces for them are in
+`core` (`GroupEditing`, `ProfileEditing`, `Finding`, `SafetyNumbers`); the page that asks waits and says what went wrong.
+
+## People and addresses
+
+Someone is written to by their **account** (the ACI). Of someone who was only found by phone number, Signal tells no
+more than what it keeps for the number (the PNI), so that is written to instead. When they answer, their phone proves
+which account the number belongs to, and from then on there is only the account. `person` in `core` sees to it that all
+of this stays one row, and one chat.
+
+A message to a group is encrypted once and sent once (`GroupPost`): every member's devices get a key of ours for the
+group before. Where that is not possible, for lack of the server's word that we are in a group together or with
+someone who has to be asked for keys first, it goes to each of them alone. When someone leaves, the group gets a new
+key.
+
+## What the account shares between its devices
+
+Contacts, groups, pins and a few settings stand encrypted in the account's storage. What is changed here is noted in the
+table `unsaved` and shows at once; a piece of work then reads what stands there, changes only the records concerned, and
+writes them back, again and again if another device was faster. Fields this version does not know stay as they are.
+
 ## What is kept, and how
 
 - The database is encrypted with SQLCipher. Its key is random and wrapped by the Android Keystore.

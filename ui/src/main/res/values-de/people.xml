@@ -14,4 +14,27 @@
     <string name="disappearing">Verschwindende Nachrichten</string>
     <string name="duration">Dauer</string>
     <string name="delete_chat">Unterhaltung löschen</string>
+    <string name="contacts">Kontakte</string>
+    <string name="find_username">Nutzernamen suchen</string>
+    <string name="find_number">Telefonnummer suchen</string>
+    <string name="phone_number">Telefonnummer</string>
+    <string name="username_hint">name.123</string>
+    <string name="country_code">Ländervorwahl</string>
+    <string name="country_or_code">Land oder Vorwahl</string>
+    <string name="searching">Sucht…</string>
+    <string name="not_on_signal">%1$s nutzt Signal nicht.</string>
+    <string name="no_username">Das ist kein Nutzername.</string>
+    <string name="no_number">Das ist keine Telefonnummer.</string>
+    <string name="nobody_there">Dieser Link führt zu niemandem.</string>
+    <string name="too_often">Das war zu oft. Versuche es später noch einmal.</string>
+    <string name="offline">Keine Verbindung zu Signal.</string>
+    <string name="message_someone">Nachricht</string>
+    <string name="ask_block">%1$s blockieren?</string>
+    <string name="ask_block_text">Du bekommst keine Nachrichten und Anrufe mehr. Die Person erfährt nichts davon.</string>
+    <string name="ask_block_group">Gruppe blockieren und verlassen?</string>
+    <string name="safety_number">Sicherheitsnummer</string>
+    <string name="safety_verified">Verifiziert</string>
+    <string name="safety_code">Code zum Vergleichen</string>
+    <string name="safety_none">Es gibt noch keine Sicherheitsnummer. Schreibt euch zuerst.</string>
+    <string name="messages_stay">Nachrichten bleiben</string>
 </resources>

@@ -82,7 +82,7 @@ dropMember:
 DELETE FROM member WHERE grp = :grp AND person = :person;
 
 members:
-SELECT m.person, m.role, m.added_by, m.at, c.name, p.aci
+SELECT m.person, m.role, m.added_by, m.at, c.name, p.aci, p.pni
 FROM member m JOIN called c ON c.person = m.person JOIN person p ON p.id = m.person
 WHERE m.grp = :grp
 ORDER BY c.name COLLATE NOCASE;

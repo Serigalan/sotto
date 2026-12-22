@@ -111,7 +111,7 @@ class Nav(private val parts: Parts) {
         news.tryEmit(text)
     }
 
-    /** Opens a chat from outside the app, such as from a notification. */
+    /** Opens a chat right above the list, whatever led to it: a notification, or a few pages that are done with. */
     fun openChat(chat: Long) {
         if ((top as? ChatPage)?.chat == chat || pages.root !is ChatListPage) return
         main.launch {

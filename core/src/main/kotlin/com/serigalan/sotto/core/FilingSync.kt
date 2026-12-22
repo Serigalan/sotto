@@ -2,6 +2,7 @@
 package com.serigalan.sotto.core
 
 import com.serigalan.sotto.model.MessageState
+import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.store.Chat
 import com.serigalan.sotto.store.SottoDb
 
@@ -41,9 +42,18 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
                 db.personQueries.setContact(null, null, false, person)
                 db.personQueries.setKnown(false, person)
             }
-            is VerifiedCopy -> db.personQueries.setVerified(content.verified, db.person(content.aci))
+            is VerifiedCopy -> verified(content)
             is ContactsCopy, is Ask, is CallCopy, is CallLinkCopy -> Unit
         }
+    }
+
+    /** Another device compared a safety number. That is only worth something for the key it was compared with. */
+    private fun verified(copy: VerifiedCopy) {
+        val known = db.keysQueries.identityOf(Owner.ACI, copy.aci).executeAsOneOrNull()
+        if (known == null) db.keysQueries.putIdentity(Owner.ACI, copy.aci, copy.key.array, now, approved = true)
+        else if (!known.key.contentEquals(copy.key.array)) return
+        else if (copy.verified) db.keysQueries.approve(copy.aci)
+        db.personQueries.setVerified(copy.verified, db.person(copy.aci))
     }
 
     private fun message(mark: Mark) = messages.named(db.person(mark.author), mark.sentAt).executeAsOneOrNull()
@@ -53,8 +63,8 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
         val known = messages.named(db.self, copy.sentAt).executeAsOneOrNull()
         if (known != null && copy.content is Written) {
             // Tells about more people it reached.
-            for ((aci, sealed) in copy.reached) {
-                val person = db.person(aci)
+            for ((address, sealed) in copy.reached) {
+                val person = db.personAt(address)
                 messages.expect(known.id, person, MessageState.WAITING)
                 messages.setSent(MessageState.SENT, sealed, known.id, person)
             }
@@ -97,7 +107,7 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
     private fun deleted(gone: DeletedForMe.Gone) {
         val chat = when {
             gone.group != null -> chats.byGroup(gone.group).executeAsOneOrNull()
-            gone.aci != null -> chats.byPerson(db.person(gone.aci)).executeAsOneOrNull()
+            gone.person != null -> chats.byPerson(db.personAt(gone.person)).executeAsOneOrNull()
             else -> null
         } ?: return
         if (gone.marks == null) {

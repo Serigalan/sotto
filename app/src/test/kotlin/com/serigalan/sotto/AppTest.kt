@@ -30,34 +30,7 @@ import org.robolectric.RobolectricTestRunner
 /** Uses the whole app as a finger would: activity, navigation, pages and database, but no connection. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-class AppTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-
-    private val parts get() = (rule.activity.application as App).let { (it.opening.value as App.Opening.Done).parts }
-
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
-
-    private fun tap(text: String) {
-        waitFor(text)
-        rule.onNodeWithText(text, substring = true).performClick()
-    }
-
-    private fun tapOn(description: String) {
-        rule.waitUntilAtLeastOneExists(hasContentDescription(description), 10_000)
-        rule.onNodeWithContentDescription(description).performClick()
-    }
-
-    private fun press(text: String) {
-        waitFor(text)
-        rule.onNodeWithText(text, substring = true).performTouchInput { longClick() }
-    }
-
-    private fun shot(name: String) {
-        rule.waitForIdle()
-        val picture = rule.onRoot().captureToImage().asAndroidBitmap()
-        File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
+class AppTest : WholeApp() {
     @Test fun readsWritesAndReacts() {
         waitFor("Ada Lovelace")
         waitFor("Ada: Umfrage: Was lesen wir?")
@@ -136,7 +109,7 @@ class AppTest {
 
     @Test fun someoneIsFoundAndWrittenTo() {
         tapOn("Erstellen")
-        waitFor("Neue Nachricht")
+        tap("Kontakte")
         waitFor("Grace Hopper")
         shot("e1-contacts")
         rule.onNode(hasSetTextAction()).performTextInput("gra")
@@ -198,13 +171,13 @@ class AppTest {
         shot("g3-new-poll")
         for ((label, text) in listOf(0 to "Wann?", 1 to "Heute", 2 to "Morgen")) rule.onAllNodes(hasSetTextAction())[label].performTextInput(text)
         tap("Senden")
-        rule.waitUntil(10_000) { runBlocking { parts.store.read { messageQueries.newest(chatQueries.byGroup("group").executeAsOne().id, 1).executeAsOne().body } } == "Wann?" }
+        rule.waitUntil(10_000) { runBlocking { parts.store.read { messageQueries.newest(chatQueries.byGroup(TestApp.GROUP).executeAsOne().id, 1).executeAsOne().body } } == "Wann?" }
         waitFor("Morgen")
     }
 
     private fun votes(option: String) = runBlocking {
         parts.store.read {
-            val poll = messageQueries.newest(chatQueries.byGroup("group").executeAsOne().id, 5).executeAsList().first { it.details.poll != null }
+            val poll = messageQueries.newest(chatQueries.byGroup(TestApp.GROUP).executeAsOne().id, 5).executeAsList().first { it.details.poll != null }
             val index = poll.details.poll!!.options.indexOf(option).toString()
             messageQueries.votes(poll.id).executeAsList().count { index in it.choices.split(',') }.toLong()
         }

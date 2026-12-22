@@ -88,12 +88,16 @@ internal class GroupEditor(private val service: Service, private val groups: Gro
         val secret = groups.secretOf(group) ?: return GroupResult.FAILED
         val pen = Pen(secret)
         repeat(TRIES) {
-            val now = groups.get(secret).or { return result(it) }.group ?: return GroupResult.FAILED
+            val now = groups.get(secret).or {
+                if (!outAlready(it) || (edit !is GroupEdit.Leave && edit != GroupEdit.Withdraw)) return result(it)
+                left(group, told = false)
+                return GroupResult.DONE
+            }.group ?: return GroupResult.FAILED
             val actions = actions(edit, now, GroupReader(secret), pen).or { return result(it) } ?: return GroupResult.DONE
             when (val reply = groups.change(secret, actions.copy(version = now.version + 1))) {
                 is Reply.Ok -> {
                     finish(group, now.version + 1, reply.value)
-                    if (edit is GroupEdit.Leave) left(group)
+                    if (edit is GroupEdit.Leave || edit == GroupEdit.Withdraw) left(group, told = edit is GroupEdit.Leave)
                     return GroupResult.DONE
                 }
                 // Someone else was faster: once more with what is there now.
@@ -103,6 +107,9 @@ internal class GroupEditor(private val service: Service, private val groups: Gro
         }
         return GroupResult.FAILED
     }
+
+    /** The server shows a group only to its members, and to those who may become some. */
+    private fun outAlready(reply: Reply<kotlin.Nothing>) = reply is Reply.No && (reply.status == 403 || reply.status == 404)
 
     private fun result(reply: Reply<kotlin.Nothing>) = when {
         reply is Reply.Later -> GroupResult.OFFLINE
@@ -128,14 +135,14 @@ internal class GroupEditor(private val service: Service, private val groups: Gro
     }
 
     /** Once out of a group we can no longer read that we are. */
-    private suspend fun left(id: String) = store.write {
+    private suspend fun left(id: String, told: Boolean) = store.write {
         val now = clock.now()
         grpQueries.setStanding(Standing.GONE, id)
         grpQueries.dropMember(id, self)
-        addEvent(chatQueries.byGroup(id).executeAsOne().id, self, Event.Group(GroupNews.LEFT, self, listOf(self)), now, now)
+        if (told) addEvent(chatQueries.byGroup(id).executeAsOne().id, self, Event.Group(GroupNews.LEFT, self, listOf(self)), now, now)
     }
 
-    private suspend fun concerned(id: String): List<Long> = store.read { grpQueries.members(id).executeAsList().filter { it.aci != null && it.person != self }.map { it.person } }
+    private suspend fun concerned(id: String): List<Long> = store.read { grpQueries.members(id).executeAsList().filter { (it.aci != null || it.pni != null) && it.person != self }.map { it.person } }
 
     /** What the server has to do for [edit]; null when that is so already. */
     private suspend fun actions(edit: GroupEdit, now: Group, reader: GroupReader, pen: Pen): Reply<Actions?> {

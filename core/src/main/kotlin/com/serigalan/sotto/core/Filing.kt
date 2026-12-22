@@ -23,7 +23,7 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
 
     fun file(letter: Letter) {
         val own = db[Account.ACI]
-        val author = db.person(letter.from.aci, number = letter.from.number)
+        val author = db.personAt(letter.from.aci, letter.from.number)
         val content = letter.content
         if (content is SyncContent) {
             if (letter.from.aci == own) FilingSync(db, now, after, this).file(content, letter)
@@ -52,7 +52,7 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
     /** The chat something belongs to; null when it is not to be filed at all. */
     fun place(group: GroupRef?, author: Long, sentAt: Long, copy: SentCopy? = null): Said? {
         if (group == null) {
-            val with = if (copy != null) db.person(copy.to ?: return null) else author
+            val with = if (copy != null) db.personAt(copy.to ?: return null) else author
             val chat = db.chatWith(with)
             val person = db.personQueries.byId(with).executeAsOne()
             if (copy != null) {
@@ -116,8 +116,8 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         val id = db.lastMessage()
         db.addFiles(id, draft)
         for (file in db.attachmentQueries.of(id).executeAsList()) if (file.size <= LOAD_AT_ONCE) todo(Work.LoadFile(file.id))
-        if (copy != null) for ((aci, sealed) in copy.reached) {
-            val person = db.person(aci)
+        if (copy != null) for ((address, sealed) in copy.reached) {
+            val person = db.personAt(address)
             messages.expect(id, person, MessageState.WAITING)
             messages.setSent(MessageState.SENT, sealed, id, person)
         }
@@ -201,6 +201,8 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
 
     private fun fileReceipt(person: Long, receipt: Receipt, at: Long) {
         val self = db.self
+        // What they got told them whose number it is.
+        db.personQueries.setWantsProof(false, person)
         for (time in receipt.times) {
             val message = messages.named(self, time).executeAsOneOrNull() ?: continue
             when (receipt.kind) {

@@ -154,10 +154,46 @@ class GalleryTest : ScreenTest() {
         shot("50-contacts") { ContactsScreen(people, "", {}, {}, {}) }
         shot("51-search") { SearchScreen("Ada", FoundUi(people.take(2), 12), {}, {}, {}, {}) }
         shot("52-found") { FoundMessagesScreen("Ada", listOf(HitUi(1, 1, "Lesekreis", "Ada kommt auch", "09:12"), HitUi(2, 1, "Familie", "Hast du Ada gesehen?", "18. Dez.")), {}, {}) }
-        shot("53-person") { ChatDetailsScreen(ChatDetailsUi("Ada Lovelace", "+49 151 5550100", false, true, false, "4 Wo.", true), ChatDetailsActions()) }
-        shot("54-group") { ChatDetailsScreen(ChatDetailsUi("Lesekreis", null, false, true, false, "1 Wo.", false, 11), ChatDetailsActions()) }
+        shot("53-person") { ChatDetailsScreen(ChatDetailsUi("Ada Lovelace", "+49 151 5550100", false, true, false, "4 Wo.", true, blocked = false, hasSafetyNumber = true), ChatDetailsActions()) }
+        shot("54-group") { ChatDetailsScreen(ChatDetailsUi("Lesekreis", null, false, true, false, "1 Wo.", false, blocked = false, members = 11, belongs = true), ChatDetailsActions()) }
         shot("55-duration") { DurationScreen(listOf(30L to "30 Sek.", 300L to "5 Min.", 3600L to "1 Std.", 28800L to "8 Std.", 86400L to "1 Tg.", 604800L to "1 Wo.", 2419200L to "4 Wo."), 604800, {}, {}) }
-        shot("56-members") { MembersScreen(people, {}, {}) }
+        shot("56-members") { MembersScreen(people, true, {}, {}, {}) }
+        shot("57-member") { MemberScreen("Ada Lovelace", true, {}, {}, {}, {}) }
+        shot("58-safety") { SafetyNumberScreen(SafetyUi("Ada Lovelace", "1234567890".repeat(6), false), {}, {}, {}) }
+        shot("58-safety-code") { CodeScreen("Code zum Vergleichen", "Ada Lovelace", "x".repeat(70), {}) }
+        shot("58-safety-none") { SafetyNumberScreen(SafetyUi("Ada Lovelace", null, false), {}, {}, {}) }
+        shot("59-create") { CreateScreen({}, {}, {}, {}, {}) }
+        shot("59-find-username") { FindUsernameScreen("ada.42", SaveUi(trouble = "ada.42 nutzt Signal nicht."), {}, {}, {}) }
+        shot("59-find-number") { FindNumberScreen("0151 5550100", COUNTRIES.first { it.region == "DE" }, SaveUi(), {}, {}, {}, {}) }
+        shot("59-country") { CountryScreen(COUNTRIES.first { it.region == "DE" }, "", {}, {}, {}) }
+        shot("59-country-found") { CountryScreen(COUNTRIES.first { it.region == "DE" }, "land", {}, {}, {}) }
+    }
+
+    @Test fun groups() {
+        val people = listOf("Ada Lovelace", "Bernhard Riemann", "Clara Schumann", "David Hilbert", "Emmy Noether", "Felix Klein", "Grace Hopper").mapIndexed { i, name -> ContactUi(i.toLong(), name, null) }
+        shot("60-choose") { ChoosePeopleScreen("Neue Gruppe", "Weiter", people, setOf(0, 2), false, false, "", {}, {}, { _, _ -> }, {}) }
+        shot("60-name") { EditTextScreen("Gruppenname", null, "", 32, SaveUi(), {}, {}, label = "Erstellen") }
+        shot("61-settings") { GroupSettingsScreen(GroupSettingsUi("Lesekreis", "Wir lesen ein Buch im Monat und treffen uns am letzten Freitag.", true, true, false, true, 2, 1), GroupSettingsActions()) }
+        shot("61-settings-member") { GroupSettingsScreen(GroupSettingsUi("Lesekreis", "Wir lesen ein Buch im Monat.", false, false, true, true), GroupSettingsActions()) }
+        shot("62-about") { EditTextScreen("Gruppenbeschreibung", "Lesekreis", "Wir lesen ein Buch im Monat.", 480, SaveUi(trouble = "Keine Verbindung zu Signal."), {}, {}, long = true) }
+        shot("63-link") { GroupLinkScreen("Lesekreis", GroupLinkUi(true, true), GroupLinkActions()) }
+        shot("63-link-off") { GroupLinkScreen("Lesekreis", GroupLinkUi(false, false), GroupLinkActions()) }
+        shot("64-requests") { RequestsScreen("Lesekreis", people.take(2), {}, {}) }
+        shot("64-request") { RequestScreen("Ada Lovelace", "Lesekreis", {}, {}, {}) }
+        shot("64-invites") { InvitesScreen("Lesekreis", listOf(ContactUi(1, "Ada Lovelace", "Eingeladen von Grace Hopper")), {}, {}) }
+        shot("65-heir") { HeirScreen("Lesekreis", people, {}, {}) }
+        shot("66-join") { JoinScreen(JoinUi.Group("Lesekreis", 11, "Wir lesen ein Buch im Monat.", asks = true, waiting = false), {}, {}) }
+        shot("66-join-not") { JoinScreen(JoinUi.Not("Dieser Gruppen-Link ist nicht aktiv."), {}, {}) }
+        shot("67-invited") {
+            ChatScreen(group.copy(entries = group.entries.takeLast(4), foot = Foot.Question("Ada Lovelace hat dich in diese Gruppe eingeladen", "Ihre Mitglieder sehen deinen Namen, wenn du beitrittst.", listOf(AnswerUi("no", "Ablehnen"), AnswerUi("yes", "Beitreten")))), remember { ChatPlace() }, remember { ComposerState() }, ChatActions())
+        }
+    }
+
+    @Test fun profile() {
+        shot("70-profile") { ProfileScreen(ProfileUi("Emma Meier", "Unterwegs", "emma.42", true), {}, {}, {}, {}, {}) }
+        shot("71-name") { NameScreen("Emma", "Meier", SaveUi(), {}, { _, _ -> }) }
+        shot("72-username") { UsernameScreen("emma.42", SaveUi(trouble = "Dieser Nutzername ist vergeben."), {}, { _, _ -> }, {}) }
+        shot("73-blocked") { BlockedScreen(listOf(ContactUi(1, "Ada Lovelace", null), ContactUi(2, "Lesekreis", "Gruppe")), {}, {}) }
     }
 
     @Test fun notifications() {
@@ -181,11 +217,11 @@ class GalleryTest : ScreenTest() {
     }
 
     @Test fun settings() {
-        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}) }
-        shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", null, false, "Verbunden"), {}, {}, {}) }
+        shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}, {}) }
+        shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", false, "Verbunden"), {}, {}, {}) }
         shot("42-connection") { ConnectionScreen(ConnectionUi("Verbunden", "09:41", "2", false), {}, {}, {}) }
         shot("43-log") { LogScreen(listOf(FactUi("09:41", "Verbunden"), FactUi("09:40", "Netz gewechselt")), {}, {}) }
-        shot("44-privacy") { PrivacyScreen(PrivacyUi(true, true, false), {}, {}, {}, {}) }
+        shot("44-privacy") { PrivacyScreen(PrivacyUi(true, true, false, 2), {}, {}, {}, {}, {}) }
         shot("45-chat-settings") { ChatSettingsScreen(ChatSettingsUi(false, false, VolumeKeys.DOWN_FORWARD, true, true), {}, {}, {}, {}, {}) }
         shot("46-volume-keys") { VolumeKeysScreen(VolumeKeys.DOWN_FORWARD, {}, {}) }
         shot("47-unread-settings") { UnreadSettingsScreen(true, false, {}, {}, {}) }

@@ -59,9 +59,11 @@ open class App : Application() {
     /** The encrypted database; tests have one of their own. */
     protected open fun store(): Store = openStore(this, DatabaseKey(File(noBackupFilesDir, "database.key")).load())
 
+    protected open fun parts(store: Store): Parts = Parts(this, store)
+
     private fun open() {
         opened.value = try {
-            Opening.Done(Parts(this, store()).also { it.begin() })
+            Opening.Done(parts(store()).also { it.begin() })
         } catch (e: Exception) {
             Log.e("Sotto", "cannot open the database", e)
             journal.note(Happened.FAILED)

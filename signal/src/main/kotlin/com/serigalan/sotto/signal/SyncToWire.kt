@@ -99,13 +99,13 @@ internal class SyncToWire(private val wire: ToWire) {
     private fun sent(copy: SentCopy): SyncMessage.Sent {
         val content = copy.content
         return SyncMessage.Sent(
-            destinationServiceId = copy.to, destinationServiceIdBinary = copy.to?.let(::aciBytes), timestamp = copy.sentAt,
+            destinationServiceId = copy.to, destinationServiceIdBinary = copy.to?.let(::addressBytes), timestamp = copy.sentAt,
             message = if (content is Edited) null else wire.chat(content, copy.sentAt),
             editMessage = (content as? Edited)?.let { wire.edit(it, copy.sentAt) },
             expirationStartTimestamp = copy.timerSince,
             // Signal Desktop takes receipts and votes only from people in this list.
-            unidentifiedStatus = copy.reached.map { (aci, sealed) ->
-                SyncMessage.Sent.UnidentifiedDeliveryStatus(destinationServiceId = aci, destinationServiceIdBinary = aciBytes(aci), unidentified = sealed)
+            unidentifiedStatus = copy.reached.map { (to, sealed) ->
+                SyncMessage.Sent.UnidentifiedDeliveryStatus(destinationServiceId = to, destinationServiceIdBinary = addressBytes(to), unidentified = sealed)
             },
             isRecipientUpdate = copy.update,
         )
@@ -115,7 +115,7 @@ internal class SyncToWire(private val wire: ToWire) {
         fun chat(gone: DeletedForMe.Gone): ConversationIdentifier {
             val group = gone.group
             // One name only: these fields exclude each other.
-            return if (group != null) ConversationIdentifier(threadGroupId = bytes(group)) else ConversationIdentifier(threadServiceIdBinary = gone.aci?.let(::aciBytes))
+            return if (group != null) ConversationIdentifier(threadGroupId = bytes(group)) else ConversationIdentifier(threadServiceIdBinary = gone.person?.let(::addressBytes))
         }
         val (some, all) = content.chats.partition { it.marks != null }
         return SyncMessage.DeleteForMe(

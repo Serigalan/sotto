@@ -40,6 +40,9 @@ object Account {
     /** Empty when there is none. */
     val USERNAME = Key.text("account.username")
 
+    /** What a link to the username has behind the address; see `UsernameLinks`. */
+    val USERNAME_LINK = Key.bytes("account.username.link")
+
     /** The recovery key, from which the keys of storage and backups follow. */
     val POOL = Key.text("account.pool")
     val MEDIA_KEY = Key.bytes("account.media.key")

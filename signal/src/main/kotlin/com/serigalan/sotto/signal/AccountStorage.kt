@@ -26,6 +26,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import org.whispersystems.signalservice.internal.storage.protos.ContactRecord
+import org.whispersystems.signalservice.internal.storage.protos.GroupV2Record
 import org.whispersystems.signalservice.internal.storage.protos.ManifestRecord
 import org.whispersystems.signalservice.internal.storage.protos.ReadOperation
 import org.whispersystems.signalservice.internal.storage.protos.StorageItem
@@ -59,19 +61,19 @@ internal class AccountStorage(private val service: Service, private val http: Ht
             take(all)
             val new = store.write { changed(all, changes.map { it.what }) }
             if (new.isEmpty()) {
-                // Nothing is kept there of whoever this is about, or it says the same already.
+                // It says the same there already.
                 store.write { saved(changes, all.manifest.version) }
                 return Reply.Ok(Unit)
             }
-            val names = new.mapValues { ByteArray(16).also(SecureRandom()::nextBytes).toByteString() }
+            val old = new.mapNotNull { it.old }
             val manifest = all.manifest.copy(
                 version = all.manifest.version + 1, sourceDevice = store.read { this[Account.DEVICE] ?: 0 }.toInt(),
-                identifiers = all.manifest.identifiers.filter { it !in new } + new.keys.map { it.copy(raw = names.getValue(it)) },
+                identifiers = all.manifest.identifiers.filter { it !in old } + new.map { it.name },
             )
             val operation = WriteOperation(
                 manifest = StorageManifest(manifest.version, Gcm.encrypt(keys.manifest(manifest.version), manifest.encode()).toByteString()),
-                insertItem = new.map { (old, record) -> names.getValue(old).let { StorageItem(it, Gcm.encrypt(keys.item(it, manifest.recordIkm), record.encode()).toByteString()) } },
-                deleteKey = new.keys.map { it.raw },
+                insertItem = new.map { StorageItem(it.name.raw, Gcm.encrypt(keys.item(it.name.raw, manifest.recordIkm), it.record.encode()).toByteString()) },
+                deleteKey = old.map { it.raw },
             )
             val request = Request.Builder().url("$base/v1/storage?sendRemoteManifestOnConflict=false").header("Authorization", login).put(operation.encode().toRequestBody(PROTOBUF)).build()
             when (val reply = http.call(request).reply { }) {
@@ -132,21 +134,32 @@ internal class AccountStorage(private val service: Service, private val http: Ht
         this[VERSION] = all.manifest.version
     }
 
-    /** The records that look different after what was changed here, under the names they had. */
-    private fun SottoDb.changed(all: All, changes: List<String>): Map<ManifestRecord.Identifier, StorageRecord> = with(StorageRecords) {
-        buildMap {
+    /** A record to be written; every version of one has a name of its own, and [old] is the one it replaces. */
+    private class New(type: ManifestRecord.Identifier.Type, val record: StorageRecord, val old: ManifestRecord.Identifier?) {
+        val name = ManifestRecord.Identifier(ByteArray(16).also(SecureRandom()::nextBytes).toByteString(), type)
+    }
+
+    /** The records that look different after what was changed here, and those of people and groups that had none. */
+    private fun SottoDb.changed(all: All, changes: List<String>): List<New> = with(StorageRecords) {
+        val left = changes.toMutableSet()
+        buildList {
             for ((name, record) in all.records) {
                 val contact = record.contact
                 val group = record.groupV2
                 val account = record.account
                 val new = when {
-                    contact != null -> aciOf(contact.aciBinary, contact.aci)?.let { personQueries.byAci(it).executeAsOneOrNull() }
-                        ?.takeIf { Shared.person(it.id) in changes }?.let { StorageRecord(contact = changed(contact, it.id)) }
-                    group != null -> groupId(group.masterKey.toByteArray())?.takeIf { Shared.group(it) in changes }?.let { StorageRecord(groupV2 = changed(group, it)) }
-                    account != null && Shared.ACCOUNT in changes -> StorageRecord(account = changed(account))
+                    contact != null -> rowOf(contact)?.takeIf { left.remove(Shared.person(it.id)) }?.let { StorageRecord(contact = changed(contact, it.id)) }
+                    group != null -> groupId(group.masterKey.toByteArray())?.takeIf { left.remove(Shared.group(it)) }?.let { StorageRecord(groupV2 = changed(group, it)) }
+                    account != null && left.remove(Shared.ACCOUNT) -> StorageRecord(account = changed(account))
                     else -> null
                 }
-                if (new != null && new != record) put(name, new)
+                if (new != null && new != record) add(New(name.type, new, name))
+            }
+            for (what in left) {
+                val person = Shared.personIn(what)?.let { personQueries.byId(it).executeAsOneOrNull() }?.takeIf { it.aci != null || it.pni != null }
+                val group = Shared.groupIn(what)?.let { grpQueries.byId(it).executeAsOneOrNull() }
+                if (person != null) add(New(ManifestRecord.Identifier.Type.CONTACT, StorageRecord(contact = changed(ContactRecord(), person.id)), null))
+                if (group != null) add(New(ManifestRecord.Identifier.Type.GROUPV2, StorageRecord(groupV2 = changed(GroupV2Record(masterKey = group.master_key.toByteString()), group.id)), null))
             }
         }
     }

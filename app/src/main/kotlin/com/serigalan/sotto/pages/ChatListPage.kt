@@ -54,7 +54,7 @@ class ChatListPage(parts: Parts) : Page(parts) {
         override fun unread() = nav.open(UnreadPage(parts))
         override fun archive() = nav.open(ArchivePage(parts))
         override fun search() = nav.open(SearchPage(parts))
-        override fun create() = nav.open(ContactsPage(parts))
+        override fun create() = nav.open(CreatePage(parts))
         override fun settings() = nav.open(SettingsPage(parts))
         override fun state() {
             if (parts.signal.history.value == null) nav.open(ConnectionPage(parts))

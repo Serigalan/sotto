@@ -13,8 +13,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import com.serigalan.kompakt.kit.Ask
+import com.serigalan.kompakt.kit.rememberAsk
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.core.GroupEdit
 import com.serigalan.sotto.core.RequestAnswered
 import com.serigalan.sotto.core.marked
 import com.serigalan.sotto.model.Details
@@ -170,8 +173,54 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         }
     }
 
-    /** Set while the page is shown, since only an activity can ask. */
+    /** Whether an answer that needs the server is under way. */
+    private var answering = false
+
+    /** An answer to whoever wrote or invited us. Whoever does not want a group also leaves it. */
+    private fun answer(answer: Answers) {
+        if (answering) return
+        answering = true
+        scope.launch {
+            val trouble = parts.through {
+                val group = parts.store.read { chatQueries.byId(chat).executeAsOne().grp }
+                val edit = when (answer) {
+                    Answers.JOIN -> GroupEdit.AcceptInvitation
+                    Answers.DECLINE, Answers.WITHDRAW -> GroupEdit.Withdraw
+                    Answers.BLOCK, Answers.DELETE -> GroupEdit.Leave()
+                    Answers.ACCEPT, Answers.UNBLOCK -> null
+                }
+                val trouble = if (group != null && edit != null) parts.groups.edit(group, edit).trouble(parts.words) else null
+                if (trouble == null) when (answer) {
+                    Answers.ACCEPT, Answers.JOIN -> chatting.answer(chat, RequestAnswered.Answer.ACCEPT)
+                    Answers.BLOCK -> chatting.answer(chat, RequestAnswered.Answer.BLOCK)
+                    Answers.DELETE -> chatting.answer(chat, RequestAnswered.Answer.DELETE)
+                    Answers.DECLINE, Answers.WITHDRAW -> chatting.clear(chat)
+                    Answers.UNBLOCK -> chatting.block(chat, false)
+                }
+                trouble
+            }
+            answering = false
+            if (trouble != null) nav.say(trouble)
+            else if (answer !in setOf(Answers.ACCEPT, Answers.JOIN, Answers.UNBLOCK)) nav.back()
+        }
+    }
+
+    // Set while the page is shown: only an activity can ask for something, or show a question.
     private var askForMicrophone: () -> Unit = {}
+    private var ask: Ask? = null
+
+    /** What cannot be taken back is asked about. */
+    private fun askFirst(answer: Answers) {
+        val words = parts.words
+        val name = ui.value?.title.orEmpty()
+        val (question, label) = when (answer) {
+            Answers.BLOCK -> words.text(R.string.ask_block, name) to R.string.block
+            Answers.DELETE -> words.text(R.string.ask_delete_chat) to R.string.delete
+            Answers.DECLINE -> words.text(R.string.ask_decline_invite) to R.string.group_decline
+            else -> return answer(answer)
+        }
+        ask?.invoke(question, words.text(label)) { answer(answer) }
+    }
 
     private val on = object : ChatActions() {
         override fun back() {
@@ -220,15 +269,7 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
             }
         }
 
-        override fun answer(id: String) {
-            val answer = when (id) {
-                Answers.ACCEPT -> RequestAnswered.Answer.ACCEPT
-                Answers.BLOCK -> RequestAnswered.Answer.BLOCK
-                else -> RequestAnswered.Answer.DELETE
-            }
-            parts.app.scope.launch { chatting.answer(chat, answer) }
-            if (answer != RequestAnswered.Answer.ACCEPT) nav.back()
-        }
+        override fun answer(id: String) = askFirst(Answers.valueOf(id))
     }
 
     @Composable
@@ -237,6 +278,7 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         val shown: ChatUi = now ?: return
         val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) media.record() }
         askForMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
+        ask = rememberAsk()
         ChatScreen(shown, place, composer, on)
         val seen = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
         DisposableEffect(seen) {

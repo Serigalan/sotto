@@ -21,7 +21,6 @@ import com.serigalan.sotto.core.SyncContent
 import com.serigalan.sotto.core.VerifiedCopy
 import com.serigalan.sotto.core.ViewedCopy
 import okio.ByteString.Companion.toByteString
-import org.signal.libsignal.protocol.ServiceId
 import org.whispersystems.signalservice.internal.push.AddressableMessage
 import org.whispersystems.signalservice.internal.push.ConversationIdentifier
 import org.whispersystems.signalservice.internal.push.SyncMessage
@@ -73,10 +72,10 @@ internal object SyncFromWire {
             else -> null
         } ?: return null
         val reached = sent.unidentifiedStatus.mapNotNull { status ->
-            aciOf(status.destinationServiceIdBinary, status.destinationServiceId)?.let { it to (status.unidentified == true) }
+            addressOf(status.destinationServiceIdBinary, status.destinationServiceId)?.let { it to (status.unidentified == true) }
         }.toMap()
         return SentCopy(
-            to = aciOf(sent.destinationServiceIdBinary, sent.destinationServiceId), sentAt = at, content = content, reached = reached,
+            to = addressOf(sent.destinationServiceIdBinary, sent.destinationServiceId), sentAt = at, content = content, reached = reached,
             timerSince = sent.expirationStartTimestamp?.takeIf { it > 0 }, update = sent.isRecipientUpdate == true,
         )
     }
@@ -100,7 +99,7 @@ internal object SyncFromWire {
 
     private fun deleted(gone: SyncMessage.DeleteForMe): DeletedForMe {
         fun chat(id: ConversationIdentifier?, marks: List<Mark>?): DeletedForMe.Gone? {
-            val person = serviceId(id?.threadServiceIdBinary, id?.threadServiceId)?.takeIf { it is ServiceId.Aci }?.toServiceIdString()
+            val person = addressOf(id?.threadServiceIdBinary, id?.threadServiceId)
             val group = id?.threadGroupId?.base64()
             return if (person == null && group == null) null else DeletedForMe.Gone(person, group, marks)
         }

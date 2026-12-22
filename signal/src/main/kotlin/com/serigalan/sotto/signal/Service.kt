@@ -2,7 +2,9 @@
 package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.How
+import java.util.UUID
 import org.signal.libsignal.metadata.certificate.SenderCertificate
+import org.signal.libsignal.net.Profile
 import org.signal.libsignal.protocol.IdentityKey
 import org.signal.libsignal.protocol.ServiceId
 import org.signal.libsignal.protocol.message.CiphertextMessage
@@ -10,6 +12,7 @@ import org.signal.libsignal.protocol.state.KyberPreKeyRecord
 import org.signal.libsignal.protocol.state.PreKeyBundle
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
+import org.signal.libsignal.usernames.Username
 import org.signal.libsignal.zkgroup.groupsend.GroupSendFullToken
 import org.signal.libsignal.zkgroup.ServerPublicParams
 import org.signal.libsignal.zkgroup.profiles.ExpiringProfileKeyCredential
@@ -106,6 +109,24 @@ internal interface Service {
 
     /** The server's word that someone has a certain profile, to be shown to groups. */
     suspend fun credential(of: ServiceId.Aci, key: ProfileKey, parameters: ServerPublicParams): Reply<ExpiringProfileKeyCredential>
+
+    /**
+     * The account behind a phone number, or only what Signal keeps for the number itself, or nothing at all. The account
+     * is told if it is among the [known].
+     */
+    suspend fun byNumber(number: String, known: Map<ServiceId.Aci, ProfileKey>): Reply<Pair<ServiceId.Aci?, ServiceId.Pni?>>
+    suspend fun byUsername(name: Username): Reply<ServiceId.Aci?>
+    suspend fun byUsernameLink(handle: UUID, entropy: ByteArray): Reply<Username?>
+
+    /** Changes our own profile, and tells how it is now. */
+    suspend fun changeProfile(key: ProfileKey, edit: (Profile) -> Profile): Reply<Profile>
+
+    /** Keeps the first of [names] that is free for us; 409 if none is. */
+    suspend fun reserveUsername(names: List<Username>): Reply<Username>
+
+    /** Takes a username that was kept for us. [link] is the name, encrypted for those who have the link to it. */
+    suspend fun takeUsername(name: Username, link: ByteArray): Reply<UUID>
+    suspend fun dropUsername(): Reply<Unit>
 
     /** Where a file of [size] bytes may be uploaded to. */
     suspend fun uploadPlace(size: Long): Reply<UploadPlace>

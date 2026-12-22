@@ -4,10 +4,14 @@ package com.serigalan.sotto
 import android.app.ActivityManager
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Engine
+import com.serigalan.sotto.core.Finding
+import com.serigalan.sotto.core.GroupEditing
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Key
 import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.MediaFiles
+import com.serigalan.sotto.core.ProfileEditing
+import com.serigalan.sotto.core.SafetyNumbers
 import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.isLinked
@@ -33,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import java.io.File
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,7 +57,7 @@ import kotlinx.coroutines.withContext
 
 /** The app put together, once the database is open. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class Parts(val app: App, val store: Store) {
+open class Parts(val app: App, val store: Store) {
     private val scope = app.scope
     val words = app.words
 
@@ -65,6 +70,12 @@ class Parts(val app: App, val store: Store) {
     val signal = Signal(store, media, app.clock, app.power, BuildConfig.VERSION_NAME, File(app.cacheDir, "signal"))
     private val online = signal.line.map { it == Line.ONLINE }.stateIn(scope, SharingStarted.Eagerly, false)
     val engine = Engine(store, media, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier, signal::work)
+
+    // What works only while there is a connection; tests have something else in its place.
+    open val groups: GroupEditing get() = signal.groups
+    open val finding: Finding get() = signal.finding
+    open val profile: ProfileEditing get() = signal.profile
+    open val safety: SafetyNumbers get() = signal.safety
     val pictures = PictureShelf(store, media)
     val outside = Outside(app, media)
     val player = VoicePlayer(app, scope)
@@ -98,6 +109,9 @@ class Parts(val app: App, val store: Store) {
         emit(away)
     }
 
+    /** Goes through with something even if the page that began it is left in the meantime. */
+    suspend fun <T> through(what: suspend () -> T): T = scope.async { what() }.await()
+
     private var running: Job? = null
 
     /** Called once: goes on with what was going on before the app was ended. */
@@ -124,7 +138,7 @@ class Parts(val app: App, val store: Store) {
                 ConnectionService.start(app)
                 val working = launch { engine.run() }
                 launch { keepUp() }
-                signal.run(engine.inbox::keep) {}
+                signal.run(engine.inbox::keep, engine.jobs::nudge)
                 // The server does not want this device or this version any more.
                 working.cancel()
                 ConnectionService.stop(app)

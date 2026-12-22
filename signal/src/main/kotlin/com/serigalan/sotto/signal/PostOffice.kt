@@ -15,7 +15,7 @@ import com.serigalan.sotto.core.SyncContent
 import com.serigalan.sotto.core.Typing
 import com.serigalan.sotto.core.Unopened
 import com.serigalan.sotto.core.get
-import com.serigalan.sotto.core.person
+import com.serigalan.sotto.core.personAt
 import com.serigalan.sotto.model.Owner
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
@@ -23,12 +23,15 @@ import java.util.Base64
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import okio.ByteString.Companion.toByteString
 import org.signal.libsignal.metadata.certificate.SenderCertificate
+import org.signal.libsignal.protocol.IdentityKeyPair
 import org.signal.libsignal.protocol.InvalidMessageException
 import org.signal.libsignal.protocol.ServiceId
 import org.signal.libsignal.protocol.SignalProtocolAddress
 import org.signal.libsignal.protocol.UntrustedIdentityException
 import org.signal.libsignal.protocol.message.DecryptionErrorMessage
+import org.whispersystems.signalservice.internal.push.PniSignatureMessage
 
 /**
  * Encrypts messages for all devices of their recipients and hands them over. Where Signal knows of other devices
@@ -49,7 +52,8 @@ internal class PostOffice(
 
     override suspend fun toPerson(aci: String, content: Content, sentAt: Long, how: How): Sent {
         if (content is Unopened) return complain(aci, content, sentAt)
-        val bytes = ToWire().write(content, sentAt).encode()
+        val proof = store.read { if (personQueries.byAci(aci).executeAsOneOrNull()?.wants_proof == true) numberProof() else null }
+        val bytes = ToWire().write(content, sentAt).copy(pniSignatureMessage = proof).encode()
         val hint = if (content is Typing || content is Receipt) Hint.IMPLICIT else Hint.RESENDABLE
         return send(aci, bytes, sentAt, how, hint, null)
     }
@@ -60,11 +64,21 @@ internal class PostOffice(
         val id = Base64.getDecoder().decode(group.id)
         val hint = if (content is Typing) Hint.IMPLICIT else Hint.RESENDABLE
         val done = crowd?.send(group, acis, bytes, sentAt, how, hint).orEmpty()
+        // That someone is typing is not worth writing to each of many.
+        if (content is Typing && acis.size >= GroupPost.FEWEST) return@coroutineScope done
         done + acis.filter { it !in done }.map { aci -> async { aci to send(aci, bytes, sentAt, how, hint, id) } }.awaitAll()
     }
 
+    /** Shows someone who wrote to our phone number that it belongs to this account: the key of one signs that of the other. */
+    private fun SottoDb.numberProof(): PniSignatureMessage? {
+        val pni = this[Account.PNI] ?: return null
+        val keys = this[Account.PNI_KEYS] ?: return null
+        val signature = IdentityKeyPair(keys.array).signAlternateIdentity(IdentityKeyPair(this[Account.ACI_KEYS]!!.array).publicKey)
+        return PniSignatureMessage(pni = aciBytes(pni), signature = signature.toByteString())
+    }
+
     private suspend fun send(aci: String, bytes: ByteArray, sentAt: Long, how: How, hint: Hint, group: ByteArray?): Sent = sessions.turn(aci) {
-        val to = ServiceId.Aci.parseFromString(aci)
+        val to = ServiceId.parseFromString(aci)
         var access = sessions.accessTo(aci)
         repeat(TRIES) {
             val seal = if (access != null) certificate.get() else null
@@ -178,7 +192,7 @@ internal class PostOffice(
             val session = ring.sessionOf(SignalProtocolAddress(from.aci, from.device))
             if (error.ratchetKey.map { session?.currentRatchetKeyMatches(it) == true }.orElse(false)) ring.archive(from.aci, from.device)
             keysQueries.unshareDevice(from.aci, from.device.toLong())
-            wireQueries.sentTo(person(from.aci), error.timestamp).executeAsOneOrNull()
+            wireQueries.sentTo(personAt(from.aci), error.timestamp).executeAsOneOrNull()
         }
         if (from.aci == store.read { this[Account.ACI] }) return Sent.Done(false)
         val group = kept?.grp?.let { Base64.getDecoder().decode(it) }
@@ -188,7 +202,7 @@ internal class PostOffice(
     }
 
     private suspend fun remember(aci: String, sentAt: Long, bytes: ByteArray, group: ByteArray?) = store.write {
-        wireQueries.logSent(person(aci), sentAt, bytes, group?.let { Base64.getEncoder().encodeToString(it) }, clock.now())
+        wireQueries.logSent(personAt(aci), sentAt, bytes, group?.let { Base64.getEncoder().encodeToString(it) }, clock.now())
         forgetOld()
     }
 

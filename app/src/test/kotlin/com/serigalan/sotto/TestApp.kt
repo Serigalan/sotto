@@ -29,6 +29,8 @@ class TestApp : App() {
         return Store(driver, thread, thread).also { store -> store.db.transaction { store.db.fill(clock.now()) } }
     }
 
+    override fun parts(store: Store): Parts = TestParts(this, store)
+
     companion object {
         /** Whether the phone is linked when the app starts. */
         var linked = true
@@ -36,6 +38,7 @@ class TestApp : App() {
         const val ADA = "00000000-0000-4000-8000-00000000000a"
         const val GRACE = "00000000-0000-4000-8000-00000000000b"
         const val ME = "00000000-0000-4000-8000-000000000001"
+        const val GROUP = "group000"
     }
 
     private fun SottoDb.fill(now: Long) {
@@ -56,10 +59,10 @@ class TestApp : App() {
         say(withAda, me, true, now - 7_200_000, "Bleibt es beim Spaziergang?", MessageState.READ)
         say(withAda, ada, false, now - 3_600_000, "Ja. Um zehn am Tor?", unread = true)
 
-        grpQueries.add("group", ByteArray(32), Standing.MEMBER)
-        grpQueries.setState(1, "Lesekreis", "", false, false, false, null, false, false, Standing.MEMBER, null, "group")
-        for ((person, role) in listOf(me to Role.MEMBER, ada to Role.ADMIN, grace to Role.MEMBER)) grpQueries.putMember("group", person, role, null, 0)
-        chatQueries.add(null, "group")
+        grpQueries.add(GROUP, ByteArray(32), Standing.MEMBER)
+        grpQueries.setState(1, "Lesekreis", "", false, false, false, null, false, false, Standing.MEMBER, null, GROUP)
+        for ((person, role) in listOf(me to Role.MEMBER, ada to Role.ADMIN, grace to Role.MEMBER)) grpQueries.putMember(GROUP, person, role, null, 0)
+        chatQueries.add(null, GROUP)
         val group = chatQueries.lastId().executeAsOne()
         event(group, ada, now - 90_000_000, Event.Timer(604_800))
         say(group, grace, false, now - 86_400_000, "Ich bringe Kaffee mit")

@@ -42,7 +42,7 @@ class RowsTest : ScreenTest() {
     }
 
     @Test fun menusFollowTheSameRule() {
-        show { SettingsScreen({}, {}, {}, {}, {}, {}) }
+        show { SettingsScreen({}, {}, {}, {}, {}, {}, {}) }
         val height = bounds("Konto").run { bottom - top }
         assertEquals((533f - 70f) / 6, height.value, 0.7f)
     }

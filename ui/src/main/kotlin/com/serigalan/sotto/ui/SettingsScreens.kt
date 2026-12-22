@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import com.serigalan.kompakt.kit.EmptyState
 import com.serigalan.kompakt.kit.EntryRow
 import com.serigalan.kompakt.kit.KitType
 import com.serigalan.kompakt.kit.MenuRow
@@ -15,9 +16,10 @@ import com.serigalan.kompakt.kit.rememberPagedState
 
 /** The settings; each row leads to a page of its own. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onPrivacy: () -> Unit, onNotifications: () -> Unit, onChats: () -> Unit, onAbout: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onProfile: () -> Unit, onAccount: () -> Unit, onPrivacy: () -> Unit, onNotifications: () -> Unit, onChats: () -> Unit, onAbout: () -> Unit) {
     Screen(stringResource(R.string.settings), onBack) {
         Menu {
+            page(R.string.profile, onClick = onProfile)
             page(R.string.account, onClick = onAccount)
             page(R.string.privacy, onClick = onPrivacy)
             page(R.string.notifications, onClick = onNotifications)
@@ -28,7 +30,7 @@ fun SettingsScreen(onBack: () -> Unit, onAccount: () -> Unit, onPrivacy: () -> U
 }
 
 @Immutable
-data class AccountUi(val number: String?, val username: String?, val mainDevice: Boolean, val connection: String)
+data class AccountUi(val number: String?, val mainDevice: Boolean, val connection: String)
 
 @Composable
 fun AccountScreen(ui: AccountUi, onBack: () -> Unit, onConnection: () -> Unit, onUnlink: () -> Unit) {
@@ -36,7 +38,6 @@ fun AccountScreen(ui: AccountUi, onBack: () -> Unit, onConnection: () -> Unit, o
         val device = stringResource(if (ui.mainDevice) R.string.main_device else R.string.linked_device)
         Menu {
             if (ui.number != null) fact(R.string.number, ui.number)
-            if (ui.username != null) fact(R.string.username, ui.username)
             fact(R.string.this_device, device)
             page(R.string.connection, ui.connection, onConnection)
             if (!ui.mainDevice) action(R.string.unlink, onClick = onUnlink)
@@ -81,15 +82,16 @@ fun LogScreen(lines: List<FactUi>, onBack: () -> Unit, onShare: () -> Unit) {
 }
 
 @Immutable
-data class PrivacyUi(val readReceipts: Boolean, val typing: Boolean, val blockUnknown: Boolean)
+data class PrivacyUi(val readReceipts: Boolean, val typing: Boolean, val blockUnknown: Boolean, /** How many people and groups are blocked. */ val blocked: Int = 0)
 
 @Composable
-fun PrivacyScreen(ui: PrivacyUi, onBack: () -> Unit, onReadReceipts: (Boolean) -> Unit, onTyping: (Boolean) -> Unit, onBlockUnknown: (Boolean) -> Unit) {
+fun PrivacyScreen(ui: PrivacyUi, onBack: () -> Unit, onReadReceipts: (Boolean) -> Unit, onTyping: (Boolean) -> Unit, onBlockUnknown: (Boolean) -> Unit, onBlocked: () -> Unit) {
     Screen(stringResource(R.string.privacy), onBack) {
         Menu {
             switch(R.string.read_receipts, ui.readReceipts, onChange = onReadReceipts)
             switch(R.string.typing_indicators, ui.typing, onChange = onTyping)
             switch(R.string.block_unknown, ui.blockUnknown, onChange = onBlockUnknown)
+            page(R.string.blocked_people, "${ui.blocked}", onBlocked)
         }
     }
 }
@@ -166,10 +168,14 @@ fun LicencesScreen(parts: List<FactUi>, onBack: () -> Unit, onOpen: (Int) -> Uni
     }
 }
 
+/** A page that has only one thing to say. */
+@Composable
+fun NoticeScreen(title: String, text: String, onBack: () -> Unit) = Screen(title, onBack) { EmptyState(text) }
+
 /** A longer text, a page at a time. */
 @Composable
-fun TextScreen(title: String, paragraphs: List<String>, onBack: () -> Unit) {
-    Screen(title, onBack) {
+fun TextScreen(title: String, paragraphs: List<String>, onBack: () -> Unit, subtitle: String? = null) {
+    Screen(title, onBack, subtitle) {
         PagedList(rememberPagedState()) {
             for (paragraph in paragraphs) PageText(AnnotatedString(paragraph), KitType.BodySmall)
         }
