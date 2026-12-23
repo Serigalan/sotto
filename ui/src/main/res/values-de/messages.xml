@@ -34,7 +34,10 @@
     <string name="info">Info</string>
     <string name="reactions">Reaktionen</string>
     <string name="recipients">Gesendet an</string>
-    <string name="people_count">%1$d Personen</string>
+    <plurals name="people_count">
+        <item quantity="one">%1$d Person</item>
+        <item quantity="other">%1$d Personen</item>
+    </plurals>
     <string name="read_at">Gelesen %1$s</string>
     <string name="delivered_at">Zugestellt %1$s</string>
     <string name="not_delivered">Noch nicht zugestellt</string>

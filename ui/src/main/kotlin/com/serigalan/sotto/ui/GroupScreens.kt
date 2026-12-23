@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.serigalan.kompakt.kit.EmptyState
@@ -140,7 +141,7 @@ fun JoinScreen(ui: JoinUi, onBack: () -> Unit, onJoin: () -> Unit) {
             JoinUi.Looking -> EmptyState(stringResource(R.string.loading))
             is JoinUi.Not -> EmptyState(ui.why)
             is JoinUi.Group -> PagedList(rememberPagedState(), inset = false) {
-                EntryRow(ui.name, stringResource(R.string.people_count, ui.members))
+                EntryRow(ui.name, pluralStringResource(R.plurals.people_count, ui.members, ui.members))
                 if (ui.about.isNotEmpty()) FormText(ui.about)
                 FormText(stringResource(if (ui.waiting) R.string.join_waiting else if (ui.asks) R.string.join_asks else R.string.join_shows))
                 ui.save.trouble?.let { FormText(it, strong = true) }

@@ -9,10 +9,10 @@ import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.activity
 import com.serigalan.sotto.device.bytes
 import com.serigalan.sotto.model.AttachmentKind
 import com.serigalan.sotto.model.AttachmentState
@@ -115,7 +115,7 @@ class OncePage(parts: Parts, private val message: Long, private val row: Attachm
 
     @Composable
     override fun Show() {
-        val window = (LocalContext.current as Activity).window
+        val window = activity().window
         DisposableEffect(window) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
@@ -138,7 +138,7 @@ class PdfPage(parts: Parts, private val file: Long, private val name: String, pr
 class WebPage(parts: Parts, private val content: WebContent) : Page(parts) {
     @Composable
     override fun Show() {
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         val outside = (content as? WebContent.Address)?.let { { activity.openOutside(it.url) } }
         WebScreen(content, { nav.back() }, { nav.open(WebPage(parts, WebContent.Address(it))) }, outside)
     }
@@ -162,7 +162,7 @@ class FilePage(parts: Parts, private val file: Long) : Page(parts) {
     override fun Show() {
         val now by row.collectAsStateWithLifecycle()
         val its = now ?: return
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         val name = if (its.kind == AttachmentKind.FILE) parts.outside.nameOf(its) else parts.words.file(its.kind)
         FileMenuScreen(name, parts.words.about(its.content_type, its.name, its.size), its.state == AttachmentState.HERE, { nav.back() }, { parts.save(file) }) {
             scope.launch {

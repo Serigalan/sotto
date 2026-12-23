@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -67,7 +68,7 @@ open class ChatDetailsActions {
 @Composable
 fun ChatDetailsScreen(ui: ChatDetailsUi, on: ChatDetailsActions) {
     Screen(ui.title, on::back, ui.subtitle) {
-        val people = ui.members?.let { stringResource(R.string.people_count, it) }
+        val people = ui.members?.let { pluralStringResource(R.plurals.people_count, it, it) }
         Menu {
             if (people != null) page(R.string.members, people, on::members)
             if (ui.belongs) page(R.string.group_settings, onClick = on::group)
@@ -98,7 +99,7 @@ fun DurationScreen(choices: List<Pair<Long, String>>, chosen: Long, onBack: () -
 @Composable
 fun MembersScreen(people: List<ContactUi>, canAdd: Boolean, onBack: () -> Unit, onAdd: () -> Unit, onOpen: (Long) -> Unit) {
     val before = if (canAdd) 1 else 0
-    Screen(stringResource(R.string.members), onBack, stringResource(R.string.people_count, people.size)) {
+    Screen(stringResource(R.string.members), onBack, pluralStringResource(R.plurals.people_count, people.size, people.size)) {
         Rows(people.size + before, { if (it < before) "add" else people[it - before].id }) { i ->
             if (i < before) ActionRow(stringResource(R.string.add_member), onAdd, Glyphs.Add)
             else people[i - before].let { EntryRow(it.name, it.detail) { onOpen(it.id) } }

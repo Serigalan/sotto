@@ -2,7 +2,6 @@
 package com.serigalan.sotto.pages
 
 import android.Manifest
-import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,6 +18,7 @@ import com.serigalan.kompakt.kit.rememberAsk
 import com.serigalan.sotto.CallActivity
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.activity
 import com.serigalan.sotto.core.GroupEdit
 import com.serigalan.sotto.core.Partner
 import com.serigalan.sotto.core.RequestAnswered
@@ -320,7 +319,7 @@ class ChatPage(parts: Parts, val chat: Long, private val at: Long? = null) : Pag
         val now by ui.collectAsStateWithLifecycle()
         val shown: ChatUi = now ?: return
         val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) withMicrophone() }
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         openCall = { activity.startActivity(CallActivity.open(activity)) }
         askForMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         ask = rememberAsk()

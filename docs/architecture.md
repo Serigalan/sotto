@@ -25,7 +25,7 @@ app ── ui ── kompakt-kit
 
 `./gradlew rules` checks these boundaries, that every file names its licence, and that no file grows beyond 500
 lines. The release is shrunk by R8, which the tests do not see: what native code or reflection finds by its name has to be
-kept in `app/rules.pro`. `store`, `core` and `signal` run without Android, so their tests need neither a phone nor an emulator.
+kept in `app/rules.pro`. For the libraries with native code, building a release fails if it lost any of them. `store`, `core` and `signal` run without Android, so their tests need neither a phone nor an emulator.
 
 ## How a message arrives
 

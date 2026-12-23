@@ -32,6 +32,9 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "ndk;28.2.13676358" > /dev/null
       - name: Rules and tests
         run: ./gradlew rules :store:test :core:test :signal:test :ui:testDebugUnitTest :app:testDebugUnitTest --continue
+      - name: Lint
+        # It knows what Android 12 does not have yet, and which permission a call needs.
+        run: ./gradlew :app:lintRelease :ui:lintRelease :calls:lintRelease --continue
       - name: Release build
         run: ./gradlew :app:assembleRelease
       - name: Name the failed tests

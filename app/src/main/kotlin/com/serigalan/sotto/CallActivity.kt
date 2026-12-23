@@ -2,6 +2,7 @@
 package com.serigalan.sotto
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -139,6 +140,7 @@ class CallActivity : ComponentActivity() {
     }
 
     /** While it rings, the keys for the volume only stop that. */
+    @SuppressLint("RestrictedApi") // Of the activity itself, not of AndroidX.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val volume = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
         if (!volume || parts?.calling?.call?.value?.stage != CallStage.INCOMING) return super.dispatchKeyEvent(event)

@@ -76,7 +76,9 @@ class AndroidPower(private val context: Context, private val inView: StateFlow<B
             alarmAt = 0
         } else if (next != alarmAt) {
             alarmAt = next
-            alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next, intent())
+            // The right to exact alarms can be taken back in Android's settings; then they are a few minutes late.
+            if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next, intent())
+            else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next, intent())
         }
     }
 

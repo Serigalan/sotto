@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.serigalan.kompakt.kit.CheckRow
@@ -42,7 +43,7 @@ fun ChoosePeopleScreen(
     title: String, button: String, people: List<ContactUi>, chosen: Set<Long>, needed: Boolean, busy: Boolean, search: String, onSearch: (String) -> Unit,
     onBack: () -> Unit, onChoose: (Long, Boolean) -> Unit, onDone: () -> Unit,
 ) {
-    Screen(title, onBack, if (chosen.isEmpty()) null else stringResource(R.string.people_count, chosen.size), foot = {
+    Screen(title, onBack, if (chosen.isEmpty()) null else pluralStringResource(R.plurals.people_count, chosen.size, chosen.size), foot = {
         PrimaryButton(button, onDone, Modifier.fillMaxWidth().padding(16.dp), enabled = !busy && (chosen.isNotEmpty() || !needed))
     }) {
         Searched(

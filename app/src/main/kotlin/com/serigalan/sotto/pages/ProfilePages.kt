@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.pages
 
-import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.kompakt.kit.rememberAsk
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.activity
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.self
@@ -129,7 +128,7 @@ class UsernameCodePage(parts: Parts) : Page(parts) {
     override fun Show() {
         val now by me.collectAsStateWithLifecycle()
         val link = now?.link ?: return
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         CodeScreen(parts.words.text(R.string.username_code), now?.username, link, { nav.back() }, button = parts.words.text(R.string.share_link)) { activity.shareText(link) }
     }
 }

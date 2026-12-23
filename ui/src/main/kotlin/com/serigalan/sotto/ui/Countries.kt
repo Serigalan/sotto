@@ -18,6 +18,7 @@ import com.serigalan.kompakt.kit.ChoiceRow
 import com.serigalan.kompakt.kit.EmptyState
 import com.serigalan.kompakt.kit.Paper
 import com.serigalan.kompakt.kit.SearchHeader
+import com.serigalan.kompakt.kit.currentLocale
 import com.serigalan.kompakt.kit.rememberRowPagerState
 import java.text.Collator
 import java.util.Locale
@@ -116,7 +117,7 @@ fun systemCountry(): Country {
 /** Every country with its calling code, narrowed by name or code as something is typed. It opens at the one chosen. */
 @Composable
 fun CountryScreen(chosen: Country, search: String, onSearch: (String) -> Unit, onBack: () -> Unit, onChoose: (Country) -> Unit) {
-    val locale = Locale.getDefault()
+    val locale = currentLocale()
     val all = remember(locale) { COUNTRIES.sortedWith(compareBy(Collator.getInstance(locale)) { it.name(locale) }) }
     val typed = search.trim()
     val code = typed.removePrefix("+")

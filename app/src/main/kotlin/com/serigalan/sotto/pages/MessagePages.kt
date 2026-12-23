@@ -172,7 +172,7 @@ class MessageInfoPage(parts: Parts, private val message: Long) : Page(parts) {
                 one.read_at?.let { add(FactUi(words.text(R.string.read), times.full(it))) }
             }
         }
-        MessageInfoUi(facts, deliveries.size.takeIf { group && it > 0 }?.let { words.text(R.string.people_count, it) })
+        MessageInfoUi(facts, deliveries.size.takeIf { group && it > 0 }?.let { words.count(R.plurals.people_count, it) })
     }.held()
 
     override suspend fun ready() {

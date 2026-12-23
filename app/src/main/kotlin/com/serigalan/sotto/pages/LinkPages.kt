@@ -9,10 +9,10 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.activity
 import com.serigalan.sotto.core.LinkStep
 import com.serigalan.sotto.ui.LinkScreen
 import com.serigalan.sotto.ui.LinkUi
@@ -75,7 +75,7 @@ class StayConnectedPage(parts: Parts, private val restore: Boolean = false) : Pa
 
     @Composable
     override fun Show() {
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         StayConnectedScreen(::goOn) {
             askToStayConnected(activity)
             goOn()

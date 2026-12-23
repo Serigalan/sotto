@@ -9,11 +9,11 @@ import android.content.Intent
 import android.os.PersistableBundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.kompakt.kit.rememberAsk
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.activity
 import com.serigalan.sotto.core.GroupEdit
 import com.serigalan.sotto.core.GroupLinkResult
 import com.serigalan.sotto.model.Role
@@ -215,7 +215,7 @@ class GroupLinkPage(parts: Parts, private val group: String) : Page(parts) {
     override fun Show() {
         val shown by now.collectAsStateWithLifecycle()
         val (title, ui) = shown?.run { title to ui } ?: return
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         val ask = rememberAsk()
         val words = parts.words
         GroupLinkScreen(title, ui, object : GroupLinkActions() {

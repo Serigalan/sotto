@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto
 
+import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import com.serigalan.kompakt.kit.NavStack
@@ -49,6 +51,10 @@ abstract class Page(protected val parts: Parts) {
 }
 
 private val numbers = AtomicInteger()
+
+/** The activity a page is shown in. */
+@Composable
+fun activity(): Activity = checkNotNull(LocalActivity.current)
 
 /** The pages on the way to the one in view. All of it happens on the main thread. */
 class Nav(private val parts: Parts) {

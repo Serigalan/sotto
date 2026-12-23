@@ -102,6 +102,9 @@ dependencies {
 /** Unstripped libraries make the APK six times as big without any warning, so its size is checked. */
 val mostMegabytes = 45
 
+/** The native code of these libraries finds classes, fields and methods by name. What R8 drops or renames is missing in a release only. */
+val foundByName = listOf("org.signal.libsignal.", "org.signal.ringrtc.", "org.webrtc.", "net.zetetic.database.")
+
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         val apk = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK)
@@ -116,6 +119,30 @@ androidComponents {
                 }
             }
         }
-        tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(check) }
+        val mapping = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.OBFUSCATION_MAPPING_FILE)
+        val named = foundByName
+        val names = tasks.register("checkNames") {
+            inputs.file(mapping)
+            doLast {
+                val lost = ArrayList<String>()
+                fun isNamed(line: String) = named.any { line.startsWith(it) }
+                // A line without indent is a class that is gone, or with a colon one that lost the members below it.
+                var owner: String? = null
+                mapping.get().asFile.resolveSibling("usage.txt").forEachLine { line ->
+                    if (line.startsWith(" ")) {
+                        if (owner != null && "<clinit>" !in line) lost += "$owner ${line.trim()}"
+                    } else {
+                        owner = line.takeIf { it.endsWith(":") && isNamed(it) }
+                        if (owner == null && isNamed(line)) lost += line
+                    }
+                }
+                // What the compiler makes of a lambda has a new name each time, and nobody asks for it.
+                mapping.get().asFile.forEachLine { line ->
+                    if (isNamed(line) && "ExternalSynthetic" !in line && line.substringBefore(" -> ") != line.substringAfter(" -> ").removeSuffix(":")) lost += line
+                }
+                if (lost.isNotEmpty()) throw GradleException("Native code finds these by name, and the release lost ${lost.size} of them, see rules.pro:\n" + lost.take(10).joinToString("\n"))
+            }
+        }
+        tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(check, names) }
     }
 }

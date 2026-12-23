@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -142,6 +143,7 @@ class MainActivity : ComponentActivity() {
         keys.hold()
     }
 
+    @SuppressLint("RestrictedApi") // Of the activity itself, not of AndroidX.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = keys.dispatch(event) || super.dispatchKeyEvent(event)
 
     companion object {

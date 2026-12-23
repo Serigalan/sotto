@@ -9,12 +9,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.kompakt.kit.rememberAsk
 import com.serigalan.sotto.CallActivity
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.activity
 import com.serigalan.sotto.core.LinkResult
 import com.serigalan.sotto.core.LinkState
 import com.serigalan.sotto.store.Table
@@ -165,7 +165,7 @@ class CallLinkPage private constructor(parts: Parts, private val find: suspend (
         val now by ui.collectAsStateWithLifecycle()
         val why by trouble.collectAsStateWithLifecycle()
         val words = parts.words
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) join(activity) else nav.say(words.text(R.string.call_needs_microphone)) }
         val ask = rememberAsk()
         val link = now

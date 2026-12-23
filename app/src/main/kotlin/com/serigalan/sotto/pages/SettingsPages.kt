@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.pages
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -21,6 +20,7 @@ import com.serigalan.sotto.BuildConfig
 import com.serigalan.sotto.Choices
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.activity
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Choice
 import com.serigalan.sotto.core.Key
@@ -132,7 +132,7 @@ class ConnectionPage(parts: Parts) : Page(parts) {
     @Composable
     override fun Show() {
         val now by seen.collectAsStateWithLifecycle()
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         // The user may come back from Android's settings, where this can be changed.
         var free by remember { mutableStateOf(parts.app.power.free) }
         val state = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
@@ -159,7 +159,7 @@ class LogPage(parts: Parts) : Page(parts) {
     @Composable
     override fun Show() {
         val lines by parts.app.journal.lines.collectAsStateWithLifecycle()
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         LogScreen(remember(lines) { lines.reversed().map { it.fact() } }, { nav.back() }) {
             val text = lines.joinToString("\n") { "${parts.words.times.full(it.at)}  ${it.words(parts.words)}" }
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, parts.words.text(R.string.log_subject)).putExtra(Intent.EXTRA_TEXT, text)
@@ -211,7 +211,7 @@ class VolumeKeysPage(parts: Parts) : Page(parts) {
 class KeysTroublePage(parts: Parts) : Page(parts) {
     @Composable
     override fun Show() {
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         KeysTroubleScreen(activity.keyCatchers(), { nav.back() }) { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
     }
 }
@@ -227,7 +227,7 @@ class UnreadSettingsPage(parts: Parts) : Page(parts) {
 class AboutPage(parts: Parts) : Page(parts) {
     @Composable
     override fun Show() {
-        val activity = LocalContext.current as Activity
+        val activity = activity()
         AboutScreen(
             BuildConfig.VERSION_NAME, "libsignal ${BuildConfig.LIBSIGNAL}", { nav.back() },
             onSource = { activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE)), null)) },
