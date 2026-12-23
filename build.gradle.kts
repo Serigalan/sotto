@@ -11,3 +11,4 @@ plugins {
 }
 
 apply(from = "gradle/rules.gradle.kts")
+apply(from = "gradle/names.gradle.kts")

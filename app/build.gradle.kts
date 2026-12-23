@@ -26,8 +26,8 @@ android {
         minSdk = 31
         // The Kompakt runs Android 12.
         targetSdk = 31
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.5.1"
         ndk { abiFilters += "arm64-v8a" }
         manifestPlaceholders["label"] = setting("LABEL") ?: "Sotto"
         buildConfigField("String", "LIBSIGNAL", "\"${libs.versions.libsignal.get()}\"")
@@ -106,9 +106,6 @@ dependencies {
 /** Unstripped libraries make the APK several times as big without any warning, so its size is checked. */
 val mostMegabytes = 25
 
-/** The native code of these libraries finds classes, fields and methods by name. What R8 drops or renames is missing in a release only. */
-val foundByName = listOf("org.signal.libsignal.", "org.signal.ringrtc.", "org.webrtc.", "net.zetetic.database.")
-
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         val apk = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK)
@@ -123,30 +120,6 @@ androidComponents {
                 }
             }
         }
-        val mapping = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.OBFUSCATION_MAPPING_FILE)
-        val named = foundByName
-        val names = tasks.register("checkNames") {
-            inputs.file(mapping)
-            doLast {
-                val lost = ArrayList<String>()
-                fun isNamed(line: String) = named.any { line.startsWith(it) }
-                // A line without indent is a class that is gone, or with a colon one that lost the members below it.
-                var owner: String? = null
-                mapping.get().asFile.resolveSibling("usage.txt").forEachLine { line ->
-                    if (line.startsWith(" ")) {
-                        if (owner != null && "<clinit>" !in line) lost += "$owner ${line.trim()}"
-                    } else {
-                        owner = line.takeIf { it.endsWith(":") && isNamed(it) }
-                        if (owner == null && isNamed(line)) lost += line
-                    }
-                }
-                // What the compiler makes of a lambda has a new name each time, and nobody asks for it.
-                mapping.get().asFile.forEachLine { line ->
-                    if (isNamed(line) && "ExternalSynthetic" !in line && line.substringBefore(" -> ") != line.substringAfter(" -> ").removeSuffix(":")) lost += line
-                }
-                if (lost.isNotEmpty()) throw GradleException("Native code finds these by name, and the release lost ${lost.size} of them, see rules.pro:\n" + lost.take(10).joinToString("\n"))
-            }
-        }
-        tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(check, names) }
+        tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(check) }
     }
 }
