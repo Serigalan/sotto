@@ -22,3 +22,6 @@ fun findLinks(text: String): List<Link> = ADDRESS.findAll(text).mapNotNull { fou
     if (host.isEmpty()) null
     else Link(found.range.first, found.range.first + address.length, if ("://" in address) address else "https://$address")
 }.toList()
+
+/** The address of a call in [text] that whoever has it can join. */
+fun findCallLink(text: String): String? = findLinks(text).firstOrNull { it.url.startsWith("https://signal.link/call/#") }?.url

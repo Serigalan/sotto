@@ -24,6 +24,7 @@ import com.serigalan.sotto.ui.R
 import com.serigalan.sotto.ui.Span
 import com.serigalan.sotto.ui.TextUi
 import com.serigalan.sotto.ui.VoiceUi
+import com.serigalan.sotto.ui.findCallLink
 import com.serigalan.sotto.ui.findPlace
 import com.serigalan.sotto.ui.hostOf
 
@@ -54,6 +55,7 @@ internal class MessageParts(private val db: SottoDb, ids: List<Long>, private va
             text = text,
             link = row.details.link?.let { PreviewUi(it.url, it.title, it.about, hostOf(it.url)) },
             place = text?.let { findPlace(it.text) },
+            call = text?.let { findCallLink(it.text) },
             note = row.details.other?.let(words::other),
             reactions = counted(reactions[row.id].orEmpty()),
             time = words.times.clock(row.sent_at),

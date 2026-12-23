@@ -31,7 +31,7 @@ class GalleryTest : ScreenTest() {
         MessageUi(id, mine, author, text = TextUi(text), time = time, sent = if (mine) SentUi.READ else null)
 
     private val group = ChatUi(
-        "Lesekreis", "Signal · 1 Wo.",
+        "Lesekreis", "Löscht nach 1 Wo.",
         listOf(
             Entry.Message(message(9, "Perfekt", mine = true, time = "09:31").copy(edited = true, sent = SentUi.SENT)),
             Entry.Message(message(8, "Ich bringe Kaffee mit", author = "Grace Hopper", time = "09:20").copy(quote = QuoteUi("Du", "Ja. Um zehn am Tor?"))),
@@ -117,6 +117,7 @@ class GalleryTest : ScreenTest() {
         chat("74-poll-ended", with(1, mine = true).copy(poll = poll.copy(several = true, ended = true)))
         chat("75-card", with(1).copy(cards = listOf(CardUi("Clara Schumann", listOf("+49 151 5550102"), known = true))))
         chat("76-link", with(1).copy(text = TextUi("Lies mal https://example.org/kompakt"), link = PreviewUi("https://example.org/kompakt", "Ein Telefon, das Ruhe gibt", "Drei Monate mit dem Mudita Kompakt: was fehlt, was bleibt und was besser geworden ist.", "example.org")), with(2).copy(text = TextUi("Hier: https://www.openstreetmap.org/?mlat=52.5&mlon=13.4"), place = Place(52.5, 13.4)))
+        chat("76-call", with(1).copy(text = TextUi("Komm dazu: https://signal.link/call/#key=crbn-mxzp-zprt-rxkr-mpqq-rtrr-cddc-bftt"), call = "https://signal.link/call/#key=crbn"))
         shot("77-recording") { ChatScreen(group.copy(foot = Foot.Recording("0:07")), ChatPlace(), ComposerState(), ChatActions()) }
         shot("78-photo") { CompositionLocalProvider(LocalPictures provides pictures) { PhotoScreen(photo, "Ada Lovelace", "21. Dez., 09:14", {}, {}, {}) } }
         shot("79-file") { FileMenuScreen("Fahrplan 2027.pdf", "PDF · 1,2 MB", true, {}, {}, {}) }
@@ -124,8 +125,8 @@ class GalleryTest : ScreenTest() {
 
     @Test fun attaching() {
         shot("80-attach") { AttachScreen(true, {}, {}, {}, {}, {}) }
-        shot("81-send-photo") { SendPhotosScreen(picture, 1, {}, { _, _ -> }) }
-        shot("81-send-photos") { SendPhotosScreen(picture, 3, {}, { _, _ -> }) }
+        shot("81-send-photo") { SendPhotosScreen(picture, 1, {}, {}, { _, _ -> }) }
+        shot("81-send-photos") { SendPhotosScreen(picture, 3, {}, {}, { _, _ -> }) }
         shot("82-new-poll") { NewPollScreen({}, { _, _, _ -> }) }
         val votes = VotesUi("Was lesen wir?", false, listOf(VotesUi.Option("Emma", listOf("Ada Lovelace", "Du"), true), VotesUi.Option("Middlemarch", emptyList(), false)), canEnd = true)
         shot("83-votes") { VotesScreen(votes, {}, {}, {}) }
@@ -151,7 +152,8 @@ class GalleryTest : ScreenTest() {
 
     @Test fun people() {
         val people = listOf("Ada Lovelace", "Bernhard Riemann", "Clara Schumann", "David Hilbert", "Emmy Noether", "Felix Klein", "Grace Hopper").mapIndexed { i, name -> ContactUi(i.toLong(), name, "+49 151 555010$i") }
-        shot("50-contacts") { ContactsScreen(people, "", {}, {}, {}) }
+        shot("50-contacts") { ContactsScreen(listOf(ContactUi(9, "Notiz an mich", null)) + people, null, "", {}, {}, {}, {}) }
+        shot("50-contacts-other") { ContactsScreen(emptyList(), "+49 151 5550109", "0151 5550109", {}, {}, {}, {}) }
         shot("51-search") { SearchScreen("Ada", FoundUi(people.take(2), 12), {}, {}, {}, {}) }
         shot("52-found") { FoundMessagesScreen("Ada", listOf(HitUi(1, 1, "Lesekreis", "Ada kommt auch", "09:12"), HitUi(2, 1, "Familie", "Hast du Ada gesehen?", "18. Dez.")), {}, {}) }
         shot("53-person") { ChatDetailsScreen(ChatDetailsUi("Ada Lovelace", "+49 151 5550100", false, true, false, "4 Wo.", true, blocked = false, hasSafetyNumber = true), ChatDetailsActions()) }
@@ -231,17 +233,16 @@ class GalleryTest : ScreenTest() {
     }
 
     @Test fun linking() {
-        shot("30-welcome") { WelcomeScreen(false, {}, {}) }
-        shot("30-welcome-signed-out") { WelcomeScreen(true, {}, {}) }
-        shot("31-link") { LinkScreen(LinkUi.Code("sgnl://linkdevice?uuid=ZmFrZS11dWlkLWZvci1hLXBpY3R1cmU%3D&pub_key=BWFzZGZhc2RmYXNkZmFzZGZhc2RmYXNkZmFzZGZhc2Rm&capabilities=backup5"), {}, {}) }
-        shot("32-link-adding") { LinkScreen(LinkUi.Adding, {}, {}) }
-        shot("33-link-failed") { LinkScreen(LinkUi.Failed("Der Code war zu alt. Versuche es mit einem neuen."), {}, {}) }
+        shot("30-welcome") { WelcomeScreen({}, {}) }
+        shot("31-link") { LinkScreen(LinkUi.Code("sgnl://linkdevice?uuid=ZmFrZS11dWlkLWZvci1hLXBpY3R1cmU%3D&pub_key=BWFzZGZhc2RmYXNkZmFzZGZhc2RmYXNkZmFzZGZhc2Rm&capabilities=backup5"), false, {}, {}) }
+        shot("32-link-adding") { LinkScreen(LinkUi.Adding, false, {}, {}) }
+        shot("33-link-failed") { LinkScreen(LinkUi.Failed("Der Code war zu alt. Versuche es mit einem neuen."), true, {}, {}) }
     }
 
     @Test fun settings() {
         shot("40-settings") { SettingsScreen({}, {}, {}, {}, {}, {}, {}, {}, {}) }
-        shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", false, "Verbunden"), {}, {}, {}, {}, {}) }
-        shot("41-account-main") { AccountScreen(AccountUi("+49 151 5550100", true, "Verbunden"), {}, {}, {}, {}, {}) }
+        shot("41-account") { AccountScreen(AccountUi("+49 151 5550100", false, "Verbunden"), {}, {}, {}, {}, {}, {}) }
+        shot("41-account-main") { AccountScreen(AccountUi("+49 151 5550100", true, "Verbunden"), {}, {}, {}, {}, {}, {}) }
         shot("42-connection") { ConnectionScreen(ConnectionUi("Verbunden", "09:41", "2", false), {}, {}, {}) }
         shot("43-log") { LogScreen(listOf(FactUi("09:41", "Verbunden"), FactUi("09:40", "Netz gewechselt")), {}, {}) }
         shot("44-privacy") { PrivacyScreen(PrivacyUi(true, true, false, 2), {}, {}, {}, {}, {}) }
@@ -277,7 +278,8 @@ class GalleryTest : ScreenTest() {
         shot("98-main-code") { BecomeMainScreen(SaveUi(trouble = "Dieser Code stimmt nicht."), true, {}, {}) }
         shot("99-devices") { DevicesScreen(listOf(FactUi("Signal Desktop", "Zuletzt aktiv 20. Dez."), FactUi("Unbenanntes Gerät", "Zuletzt aktiv 1. Dez.")), null, {}, {}, {}) }
         shot("99-devices-offline") { DevicesScreen(null, "Keine Verbindung zu Signal.", {}, {}, {}) }
-        shot("99-link") { LinkDeviceScreen(SaveUi(), "", {}, {}) }
+        shot("99-link") { LinkDeviceScreen(null, {}, {}) }
+        shot("99-linking") { LinkingDeviceScreen("Verlauf wird übertragen…", "Fotos und Dateien: 12 von 340", {}) }
         shot("99-scan") { ScanScreen("Neues Gerät koppeln", picture, null, {}, {}, {}) }
         shot("99-scan-off") { ScanScreen("Neues Gerät koppeln", null, "Sotto darf die Kamera nicht benutzen. Du kannst auch ein Bild des Codes wählen.", {}, {}) }
     }

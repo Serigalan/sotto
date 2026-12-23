@@ -106,7 +106,7 @@ class AccountPage(parts: Parts) : Page(parts) {
         val question = parts.words.text(R.string.ask_unlink)
         val label = parts.words.text(R.string.unlink)
         val text = parts.words.text(R.string.ask_unlink_text)
-        AccountScreen(now ?: return, { nav.back() }, { nav.open(ConnectionPage(parts)) }, { nav.open(DevicesPage(parts)) }, { nav.open(BecomeMainPage(parts)) }) {
+        AccountScreen(now ?: return, { nav.back() }, { nav.open(ConnectionPage(parts)) }, { nav.open(DevicesPage(parts)) }, { nav.open(LinkPage(parts)) }, { nav.open(BecomeMainPage(parts)) }) {
             ask(question, label, text) { parts.app.scope.launch { parts.unlink() } }
         }
     }

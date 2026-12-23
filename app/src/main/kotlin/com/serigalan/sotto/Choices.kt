@@ -21,6 +21,8 @@ data class Choices(
     val keys: VolumeKeys = VolumeKeys.DOWN_FORWARD,
     val unreadButton: Boolean = false,
     val unreadBefore: Boolean = true,
+    /** How fast voice notes are played. */
+    val speed: Float = 1f,
     val readReceipts: Boolean = true,
     val typing: Boolean = true,
     val blockUnknown: Boolean = false,
@@ -34,6 +36,7 @@ data class Choices(
         val KEYS = Key("choice.volume.keys", VolumeKeys::valueOf, VolumeKeys::name)
         val UNREAD_BUTTON = Key.flag("choice.unread.button")
         val UNREAD_BEFORE = Key.flag("choice.unread.before")
+        val SPEED = Key("choice.voice.speed", String::toFloat, Float::toString)
 
         fun of(db: SottoDb): Choices {
             val none = Choices()
@@ -43,6 +46,7 @@ data class Choices(
                 keys = db[KEYS] ?: none.keys,
                 unreadButton = db[UNREAD_BUTTON] ?: none.unreadButton,
                 unreadBefore = db[UNREAD_BEFORE] ?: none.unreadBefore,
+                speed = db[SPEED] ?: none.speed,
                 readReceipts = db[Choice.READ_RECEIPTS] ?: none.readReceipts,
                 typing = db[Choice.TYPING] ?: none.typing,
                 blockUnknown = db[Choice.BLOCK_UNKNOWN] ?: none.blockUnknown,

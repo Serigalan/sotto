@@ -17,6 +17,7 @@
     <string name="contacts">Contacts</string>
     <string name="find_username">Find by username</string>
     <string name="find_number">Find by phone number</string>
+    <string name="find_on_signal">Find on Signal</string>
     <string name="phone_number">Phone number</string>
     <string name="username_hint">name.123</string>
     <string name="country_code">Country code</string>

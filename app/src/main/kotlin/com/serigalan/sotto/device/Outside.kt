@@ -9,7 +9,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
@@ -28,7 +27,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import kotlin.math.roundToInt
 
 /** Brings files into the app from the rest of the phone, and out of it again. */
 class Outside(private val context: Context, private val media: MediaFiles) {
@@ -89,11 +87,7 @@ class Outside(private val context: Context, private val media: MediaFiles) {
      */
     @Throws(IOException::class)
     fun photo(uri: Uri): NewFile {
-        val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-            val scale = (LONGEST.toFloat() / maxOf(info.size.width, info.size.height)).coerceAtMost(1f)
-            decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
+        val picture = context.picture(uri, LONGEST)
         // JPEG knows no transparency; what was clear becomes white and not black.
         val flat = if (picture.hasAlpha()) Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888).also {
             Canvas(it).apply {

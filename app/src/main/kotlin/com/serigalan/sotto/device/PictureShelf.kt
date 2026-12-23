@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.device
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.Composable
@@ -51,12 +54,24 @@ class PictureShelf(private val store: Store, private val media: MediaFiles) : Pi
     companion object {
         /** Decodes a picture so that its shorter side has [width] pixels, but never larger than it is. */
         @Throws(IOException::class)
-        fun decode(bytes: ByteArray, width: Int): ImageBitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-            val scale = (width.toFloat() / minOf(info.size.width, info.size.height)).coerceAtMost(1f)
-            decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }.asImageBitmap()
+        fun decode(bytes: ByteArray, width: Int): ImageBitmap = decoded(bytes) { wide, high -> width.toFloat() / minOf(wide, high) }.asImageBitmap()
     }
+}
+
+/** A picture the right way up, made smaller by what [scale] makes of its width and height; it never gets larger. */
+@Throws(IOException::class)
+private fun decoded(bytes: ByteArray, scale: (Int, Int) -> Float): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+    val size = info.size
+    val by = scale(size.width, size.height).coerceAtMost(1f)
+    decoder.setTargetSize((size.width * by).roundToInt().coerceAtLeast(1), (size.height * by).roundToInt().coerceAtLeast(1))
+    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+}
+
+/** Reads a picture from anywhere on the phone, with its longer side cut down to [longest]. */
+@Throws(IOException::class)
+internal fun Context.picture(uri: Uri, longest: Int): Bitmap {
+    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("cannot read")
+    return decoded(bytes) { wide, high -> longest.toFloat() / maxOf(wide, high) }
 }
 
 /** What is in a file of a message; null when it is not on the phone. */

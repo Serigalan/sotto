@@ -46,8 +46,10 @@ internal interface Dialer {
 internal class Connection(
     private val dialer: Dialer, private val power: Power, private val clock: Clock,
     private val keep: suspend (ByteArray, Long) -> Unit, private val onCaughtUp: () -> Unit,
+    /** How things stand before it runs for the first time. */
+    before: Line = Line.OFF,
 ) {
-    private val lineState = MutableStateFlow(Line.OFF)
+    private val lineState = MutableStateFlow(before)
     val line: StateFlow<Line> = lineState
     private val heardAt = MutableStateFlow(0L)
 

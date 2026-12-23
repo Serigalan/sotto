@@ -26,14 +26,17 @@ import com.serigalan.kompakt.kit.SearchHeader
 @Immutable
 data class ContactUi(val id: Long, val name: String, val detail: String?)
 
-/** Whom to write to. */
+/** Whom to write to. If what is typed reads as a number or a username of someone else, the last row looks for [other] on Signal. */
 @Composable
-fun ContactsScreen(people: List<ContactUi>, search: String, onSearch: (String) -> Unit, onBack: () -> Unit, onOpen: (Long) -> Unit) {
+fun ContactsScreen(people: List<ContactUi>, other: String?, search: String, onSearch: (String) -> Unit, onBack: () -> Unit, onOther: () -> Unit, onOpen: (Long) -> Unit) {
     Screen(stringResource(R.string.contacts), onBack) {
         Searched(
-            search, onSearch, stringResource(R.string.name_or_number), people.size,
-            stringResource(if (search.isEmpty()) R.string.no_contacts else R.string.nothing_found), { people[it].id },
-        ) { i -> EntryRow(people[i].name, people[i].detail) { onOpen(people[i].id) } }
+            search, onSearch, stringResource(R.string.name_or_number), people.size + if (other != null) 1 else 0,
+            stringResource(if (search.isEmpty()) R.string.no_contacts else R.string.nothing_found), { people.getOrNull(it)?.id ?: "other" },
+        ) { i ->
+            val person = people.getOrNull(i)
+            if (person != null) EntryRow(person.name, person.detail) { onOpen(person.id) } else EntryRow(other.orEmpty(), stringResource(R.string.find_on_signal), onClick = onOther)
+        }
     }
 }
 

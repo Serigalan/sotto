@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
+import com.serigalan.sotto.core.Wanted
 import com.serigalan.sotto.core.chatWith
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Table
@@ -16,6 +17,9 @@ import com.serigalan.sotto.ui.FoundUi
 import com.serigalan.sotto.ui.HitUi
 import com.serigalan.sotto.ui.R
 import com.serigalan.sotto.ui.SearchScreen
+import com.serigalan.sotto.ui.countryOf
+import com.serigalan.sotto.ui.internationalNumber
+import com.serigalan.sotto.ui.systemCountry
 import com.serigalan.sotto.words.Names
 import com.serigalan.sotto.words.Words
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,28 +41,64 @@ internal suspend fun openChatWith(parts: Parts, person: Long, above: Boolean = f
     if (above) parts.nav.open(ChatPage(parts, chat)) else parts.nav.openChat(chat)
 }
 
-/** Whom to write to. */
+/** Whom to write to: the notes to oneself, everyone known, and whoever else is found by the number or username typed. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContactsPage(parts: Parts) : Page(parts) {
+    private class Listed(val people: List<ContactUi>, val other: Wanted?)
+
     private val search = MutableStateFlow("")
-    private val people = search.flatMapLatest { text ->
+    private val listed = search.flatMapLatest { typed ->
+        val text = typed.trim()
         parts.live(Table.PERSON) { words ->
             val self = Names(this, words).self
-            if (text.isBlank()) personQueries.contacts(self).executeAsList().map { ContactUi(it.id, it.name, detail(it.number, it.username, words)) }
-            else personQueries.named(self, text.trim().plain(), text.digits()).executeAsList().filter { it.known }.map { ContactUi(it.id, it.name, detail(it.number, it.username, words)) }
+            val notes = listOf(ContactUi(self, words.text(R.string.note_to_self), null)).filter { it.name.contains(text, ignoreCase = true) }
+            if (text.isEmpty()) return@live Listed(notes + personQueries.contacts(self).executeAsList().map { ContactUi(it.id, it.name, detail(it.number, it.username, words)) }, null)
+            val found = personQueries.named(self, text.plain(), text.digits()).executeAsList().filter { it.known }
+            val other = wantedBy(text)?.takeIf { wanted -> found.none { wanted.isOf(it.number, it.username) } }
+            Listed(notes + found.map { ContactUi(it.id, it.name, detail(it.number, it.username, words)) }, other)
         }
     }.held()
 
     override suspend fun ready() {
-        people.filterNotNull().first()
+        listed.filterNotNull().first()
     }
 
     @Composable
     override fun Show() {
-        val now by people.collectAsStateWithLifecycle()
+        val now by listed.collectAsStateWithLifecycle()
         val text by search.collectAsStateWithLifecycle()
-        ContactsScreen(now ?: return, text, { search.value = it }, { nav.back() }) { scope.launch { openChatWith(parts, it) } }
+        val (people, other) = now?.run { people to other } ?: return
+        ContactsScreen(people, other?.called(parts.words), text, { search.value = it }, { nav.back() }, { other?.let { nav.open(SomeonePage(parts, it)) } }) {
+            scope.launch { openChatWith(parts, it) }
+        }
     }
+}
+
+private val USERNAME = Regex("""@?([A-Za-z_][A-Za-z0-9_]{2,31}\.\d{2,9})""")
+private val NUMBER = Regex("""[+(]?[0-9][0-9 ()/.-]*""")
+
+/** The fewest digits that may already be a whole number. */
+private const val SHORTEST_NUMBER = 6
+
+/** Who could be meant by what was typed into a search, as far as Signal can be asked for them. */
+internal fun wantedBy(typed: String): Wanted? {
+    USERNAME.matchEntire(typed)?.let { return Wanted.Username(it.groupValues[1]) }
+    if (!NUMBER.matches(typed) || typed.count(Char::isDigit) < SHORTEST_NUMBER) return null
+    val here = systemCountry()
+    return internationalNumber(typed, countryOf(typed, here) ?: here)?.let { Wanted.Number(it) }
+}
+
+private fun Wanted.isOf(number: String?, username: String?): Boolean = when (this) {
+    is Wanted.Number -> this.number == number
+    is Wanted.Username -> name.equals(username, ignoreCase = true)
+    is Wanted.Link -> false
+}
+
+/** As it is shown; a link says nothing to people. */
+internal fun Wanted.called(words: Words): String? = when (this) {
+    is Wanted.Number -> words.number(number)
+    is Wanted.Username -> name
+    is Wanted.Link -> null
 }
 
 internal fun detail(number: String?, username: String?, words: Words): String? = number?.let(words::number) ?: username

@@ -17,6 +17,12 @@ class TextTest {
         assertEquals(emptyList<String>(), links("Kein Link: example, https://, ada@example.org"))
     }
 
+    @Test fun aCallIsFoundInItsLink() {
+        assertEquals("https://signal.link/call/#key=crbn-mxzp", findCallLink("Komm dazu: https://signal.link/call/#key=crbn-mxzp."))
+        assertNull(findCallLink("https://signal.link/call/ und https://signal.group/#abc"))
+        assertNull(findCallLink("Ruf an"))
+    }
+
     @Test fun placesAreFoundInTheLinksOfMaps() {
         val berlin = Place(52.52, 13.405)
         for (link in listOf(

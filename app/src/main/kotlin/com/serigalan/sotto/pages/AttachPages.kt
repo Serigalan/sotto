@@ -51,16 +51,16 @@ import kotlinx.coroutines.withContext
 class AttachPage(parts: Parts, private val chat: ChatPage, private val group: Boolean) : Page(parts) {
     @Composable
     override fun Show() {
-        val photos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) nav.open(SendPhotosPage(parts, chat, it.take(MOST))) }
+        val photo = rememberPhotoPicker(parts) { nav.open(SendPhotosPage(parts, chat, it)) }
         val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) sendFiles(it.take(MOST)) }
         AttachScreen(
-            group, { nav.back() }, onPhoto = { photos.pick("image/*") }, onFile = { files.pick("*/*") },
+            group, { nav.back() }, onPhoto = photo, onFile = { files.pick() },
             onPoll = { nav.open(NewPollPage(parts, chat)) }, onPlace = { nav.open(PlacePage(parts, chat)) },
         )
     }
 
-    private fun ManagedActivityResultLauncher<Array<String>, *>.pick(type: String) = try {
-        launch(arrayOf(type))
+    private fun ManagedActivityResultLauncher<Array<String>, *>.pick() = try {
+        launch(arrayOf("*/*"))
     } catch (_: ActivityNotFoundException) {
         nav.say(parts.words.text(R.string.no_picker))
     }
@@ -77,32 +77,41 @@ class AttachPage(parts: Parts, private val chat: ChatPage, private val group: Bo
             }
         }
     }
-
-    private companion object {
-        /** As many as Signal's own apps put into one message. */
-        const val MOST = 32
-    }
 }
 
-/** The photos about to be sent. They are made ready while the user looks at them. */
-class SendPhotosPage(parts: Parts, private val chat: ChatPage, private val uris: List<Uri>) : Page(parts) {
-    private val first = MutableStateFlow<ImageBitmap?>(null)
+/** As many files as Signal's own apps put into one message. */
+private const val MOST = 32
+
+/** The photos about to be sent. They are made ready while the user looks at them, or goes for more. */
+class SendPhotosPage(parts: Parts, private val chat: ChatPage, uris: List<Uri>) : Page(parts) {
+    /** The first of those chosen last, and how many there are altogether. */
+    private val shown = MutableStateFlow<ImageBitmap?>(null)
+    private val count = MutableStateFlow(0)
     private val made = ArrayList<NewFile>()
-    private val making: Job = scope.launch(Dispatchers.IO) {
-        for (uri in uris) try {
-            val file = parts.outside.photo(uri)
-            made += file
-            if (first.value == null) {
-                val bytes = parts.media.open(file.kept.name, file.kept.key.array, file.kept.size).use { it.readBytes() }
-                first.value = PictureShelf.decode(bytes, parts.app.resources.displayMetrics.widthPixels)
+    private var making: Job = add(uris, null)
+
+    private fun add(uris: List<Uri>, before: Job?): Job {
+        val new = uris.take(MOST - count.value)
+        count.update { it + new.size }
+        return scope.launch(Dispatchers.IO) {
+            before?.join()
+            val good = made.size
+            for (uri in new) try {
+                val file = parts.outside.photo(uri)
+                made += file
+                if (made.size == good + 1) {
+                    val bytes = parts.media.open(file.kept.name, file.kept.key.array, file.kept.size).use { it.readBytes() }
+                    shown.value = PictureShelf.decode(bytes, parts.app.resources.displayMetrics.widthPixels)
+                }
+            } catch (e: Exception) {
+                // Whatever this is, it is no picture.
+                Log.w("Attach", "cannot read a photo", e)
+                count.update { it - 1 }
             }
-        } catch (e: Exception) {
-            // Whatever this is, it is no picture.
-            Log.w("Attach", "cannot read a photo", e)
-        }
-        if (made.isEmpty()) withContext(Dispatchers.Main) {
-            nav.back()
-            nav.say(parts.words.text(R.string.cannot_read))
+            if (made.size == good) withContext(Dispatchers.Main) {
+                if (made.isEmpty()) nav.back()
+                nav.say(parts.words.text(R.string.cannot_read))
+            }
         }
     }
 
@@ -116,8 +125,10 @@ class SendPhotosPage(parts: Parts, private val chat: ChatPage, private val uris:
 
     @Composable
     override fun Show() {
-        val picture by first.collectAsStateWithLifecycle()
-        SendPhotosScreen(picture, uris.size, { nav.back() }, ::send)
+        val picture by shown.collectAsStateWithLifecycle()
+        val all by count.collectAsStateWithLifecycle()
+        val more = rememberPhotoPicker(parts) { making = add(it, making) }
+        SendPhotosScreen(picture, all, { nav.back() }, more.takeIf { all < MOST }, ::send)
     }
 
     // The scope of the page ends with it, but what was chosen is still being made ready.

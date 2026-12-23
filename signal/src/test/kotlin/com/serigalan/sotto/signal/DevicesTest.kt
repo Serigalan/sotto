@@ -22,6 +22,7 @@ import java.util.Base64
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
@@ -222,7 +223,7 @@ class DevicesTest {
             FullPhone(this, phone.media, phone.clock.now()).fill()
         }
         val newcomer = Newcomer(server, "backup5,nopni")
-        assertEquals(listOf(AddStep.Linking, AddStep.Copying, AddStep.Done), others(phone).add(newcomer.url, history = true).toList())
+        assertEquals(listOf(AddStep.Linking, AddStep.Copying(), AddStep.Done), others(phone).add(newcomer.url, history = true).toList())
         val message = newcomer.message!!
         assertEquals(phone.aci, aciOf(message.aciBinary, message.aci))
         assertEquals("secret code" to pool, message.provisioningCode to message.accountEntropyPool)
@@ -243,6 +244,39 @@ class DevicesTest {
         assertEquals(listOf(2 to "Signal Desktop"), others(phone).others()!!.map { it.number to it.name })
         assertTrue(others(phone).remove(2))
         assertEquals(emptyList<Int>(), others(phone).others()!!.map { it.number })
+    }
+
+    /** The files of messages, with where the new device would find them. */
+    private suspend fun placesOf(phone: TestPhone) = phone.store.read {
+        attachmentQueries.hereLatestFirst().executeAsList().map { AttachmentPointer.ADAPTER.decode(it.remote!!) }
+    }
+
+    @Test fun filesThatSignalHasForgottenAreBroughtThereAgain() = runTest {
+        val server = server()
+        val phone = TestPhone.account(this, server, "+491510000001")
+        val start = phone.clock.now()
+        phone.store.write { FullPhone(this, phone.media, start).fill() }
+        val before = placesOf(phone)
+        assertEquals(2, before.size)
+        // They are young enough: nothing is brought a second time.
+        others(phone).add(Newcomer(server, "backup5,nopni").url, history = true).toList()
+        assertEquals(before, placesOf(phone))
+
+        delay(41L * 24 * 3_600_000)
+        val steps = others(phone).add(Newcomer(server, "backup5,nopni").url, history = true).toList()
+        assertEquals(listOf(AddStep.Linking, AddStep.Copying(), AddStep.Copying(0, 2), AddStep.Done), steps)
+        val after = placesOf(phone)
+        assertTrue(after.all { it.uploadTimestamp!! > start && server.files.kept.containsKey(it.cdnKey!!) })
+        // The key stays, since the file lies here encrypted with it.
+        assertEquals(before.map { it.key }, after.map { it.key })
+    }
+
+    @Test fun aHistoryThatIsCalledOffIsNotWaitedFor() = runTest {
+        val server = server()
+        val phone = TestPhone.account(this, server, "+491510000001")
+        phone.store.write { FullPhone(this, phone.media, phone.clock.now()).fill() }
+        assertEquals(AddStep.Copying(), others(phone).add(Newcomer(server, "backup5,nopni").url, history = true).first { it is AddStep.Copying })
+        assertEquals("""{"error":"CONTINUE_WITHOUT_UPLOAD"}""", server.linking.transfer)
     }
 
     @Test fun whatDoesNotWorkIsNamed() = runTest {

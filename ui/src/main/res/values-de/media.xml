@@ -36,6 +36,7 @@
     <string name="choose_file">Datei auswählen</string>
     <string name="send_place">Standort senden</string>
     <string name="send_photo">Foto senden</string>
+    <string name="add_photo">Foto hinzufügen</string>
     <string name="send_once">Nur einmal ansehen</string>
     <string name="forward">Weiterleiten</string>
     <string name="next">Weiter</string>

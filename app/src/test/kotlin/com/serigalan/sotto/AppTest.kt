@@ -193,7 +193,7 @@ class AppTest : WholeApp() {
         shot("f1-timer")
         tapOn("Zurück")
         waitFor("Verschwindende Nachrichten auf 1 Tg. eingestellt")
-        waitFor("Nachrichten bleiben 1 Tg.")
+        waitFor("Löscht nach 1 Tg.")
     }
 
     @Test fun settingsAreKept() {

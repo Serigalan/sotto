@@ -12,4 +12,7 @@ Version 1.0 does what Sotto 0.10 (Serigalan/still) does, except for the task cha
 | 5 Main device | Becoming the main device, linking others, backups on the phone and in Signal's cloud, restoring them | to be tried on a phone |
 | 6 Moving in | The way from the old app to this one, release 1.0 | |
 
+Compared with the release notes and all screens of Sotto 0.3.0 to 0.10.0 on 23 December 2026: everything is there but the
+task chats. The page that checked Signal's libraries gave way to a log of the connection (*Settings → Account → Connection*).
+
 Not planned: video, stories, payments. Later perhaps: the task chats.

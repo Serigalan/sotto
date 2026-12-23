@@ -17,6 +17,7 @@
     <string name="contacts">Kontakte</string>
     <string name="find_username">Nutzernamen suchen</string>
     <string name="find_number">Telefonnummer suchen</string>
+    <string name="find_on_signal">Bei Signal suchen</string>
     <string name="phone_number">Telefonnummer</string>
     <string name="username_hint">name.123</string>
     <string name="country_code">Ländervorwahl</string>

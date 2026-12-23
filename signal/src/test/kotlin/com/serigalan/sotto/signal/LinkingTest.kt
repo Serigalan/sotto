@@ -49,6 +49,9 @@ class LinkingTest {
     private lateinit var server: FakeChatRemote
     private val asked = ArrayList<Triple<String, String, String>>()
 
+    /** What happened to the connection and to the device from before, in order. */
+    private val done = ArrayList<String>()
+
     /** A request of the server, as it goes over the wire: verb, path, body, number. */
     private fun push(path: String, body: ByteArray, number: Int) {
         fun field(n: Int, bytes: ByteArray) = byteArrayOf((n shl 3 or 2).toByte()) + varint(bytes.size) + bytes
@@ -60,7 +63,9 @@ class LinkingTest {
 
     private fun provisioning(reply: Reply<Raw>) = Provisioning(
         { listener -> ProvisioningConnection.fakeConnect(tokio, listener).let { server = it.second; it.first } },
-        { path, json, authorization -> asked += Triple(path, json, authorization); reply }, store, { 1_000 },
+        { path, json, authorization -> done += "asked"; asked += Triple(path, json, authorization); reply }, store, { 1_000 },
+        away = { block -> done += "away"; block().also { done += "back" } },
+        leave = { device, authorization -> done += "left $device as ${String(Base64.getDecoder().decode(authorization.removePrefix("Basic ")))}" },
     )
 
     private fun link(reply: Reply<Raw>): List<LinkStep> = runBlocking {
@@ -117,6 +122,37 @@ class LinkingTest {
         assertEquals(LinkStep.Failed(LinkStep.Why.TOO_MANY_DEVICES), link(Reply.No(411)).last())
         assertEquals(LinkStep.Failed(LinkStep.Why.EXPIRED), link(Reply.No(403)).last())
         assertFalse(runBlocking { store.read { isLinked } })
+    }
+
+    @Test fun whoLinksOnceMoreIsNotThereTwice() {
+        fun linked(device: Int) = Reply.Ok(Raw(200, """{"uuid":"$aci","pni":"$pni","deviceId":$device}""".encodeToByteArray(), emptyMap()))
+        link(linked(3))
+        assertEquals(listOf("away", "asked", "back"), done)
+        val password = store.db[Account.PASSWORD]
+        store.db.transaction {
+            store.db[Account.HISTORY_KEY] = null
+            val someone = store.db.person("99999999-2222-4333-8444-555555555555")
+            store.db.addEvent(store.db.chatWith(someone), someone, Event.NewKey, 1, 1)
+        }
+
+        // What fails leaves everything as it was.
+        done.clear()
+        assertEquals(LinkStep.Failed(LinkStep.Why.TOO_MANY_DEVICES), link(Reply.No(411)).last())
+        assertEquals(listOf("away", "asked", "back"), done)
+        assertEquals(3L to password, store.db[Account.DEVICE] to store.db[Account.PASSWORD])
+
+        done.clear()
+        assertEquals(LinkStep.Linked, link(linked(4)).last())
+        assertEquals(listOf("away", "asked", "back", "left 3 as $aci.3:$password"), done)
+        assertEquals(4L, store.db[Account.DEVICE])
+        assertEquals("the history is asked for", 32, store.db[Account.HISTORY_KEY]!!.size)
+        assertEquals("the chats are still there", 1, store.db.chatQueries.overview().executeAsList().size)
+
+        // A device that Signal has thrown out already needs no farewell.
+        done.clear()
+        store.db.transaction { store.db[Account.SIGNED_OUT] = true }
+        assertEquals(LinkStep.Linked, link(linked(5)).last())
+        assertEquals(listOf("away", "asked", "back"), done)
     }
 
     @Test fun messagesStayOnlyForTheSameAccount() {

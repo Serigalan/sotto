@@ -47,8 +47,6 @@ class TestApp : App() {
         this[Account.NUMBER] = "+491515550100"
         this[Account.DEVICE] = 3
         this[Account.PASSWORD] = "secret"
-        // Keeps the app from connecting.
-        this[Account.SIGNED_OUT] = true
         val me = person(ME, null, "+491515550100")
         this[Account.SELF] = me
         personQueries.setProfile("Emma Meier", null, 1, me)

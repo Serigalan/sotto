@@ -4,7 +4,6 @@ package com.serigalan.sotto.device
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.hardware.camera2.CameraAccessException
@@ -35,7 +34,6 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import java.io.IOException
 import java.util.concurrent.Executor
-import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -143,14 +141,7 @@ class CodeScanner(private val context: Context) {
 
     /** What the code in a picture says; null if there is none to be seen. */
     @Throws(IOException::class)
-    fun read(uri: Uri): String? {
-        val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-            val scale = (LONGEST / maxOf(info.size.width, info.size.height)).coerceAtMost(1f)
-            decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
-        return read(picture)
-    }
+    fun read(uri: Uri): String? = read(context.picture(uri, LONGEST))
 
     /** Only how bright each point is; a code has no colours. */
     internal class Grey(private val bytes: ByteArray, private val width: Int, private val height: Int) {
@@ -189,7 +180,7 @@ class CodeScanner(private val context: Context) {
     companion object {
         private const val SELDOM = 500L
         private const val SHOWN = 360
-        private const val LONGEST = 1600f
+        private const val LONGEST = 1600
 
         internal fun read(picture: Bitmap): String? {
             val pixels = IntArray(picture.width * picture.height)

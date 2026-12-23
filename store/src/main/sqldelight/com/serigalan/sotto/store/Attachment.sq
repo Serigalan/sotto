@@ -59,6 +59,11 @@ offeredSince:
 SELECT a.id FROM attachment a JOIN message m ON m.id = a.message
 WHERE a.state = 'OFFERED' AND a.size <= :most AND m.sent_at > :since AND m.viewed IS NULL ORDER BY m.sent_at DESC, a.place;
 
+-- What is here and can be handed on, the latest first. What was to be seen once is not.
+hereLatestFirst:
+SELECT a.id, a.remote, m.sent_at FROM attachment a JOIN message m ON m.id = a.message
+WHERE a.state = 'HERE' AND m.viewed IS NULL ORDER BY m.sent_at DESC, a.place;
+
 -- A text too long for a message comes as a file; it is no file of its own to whoever reads it.
 dropText:
 DELETE FROM attachment WHERE message = :message AND content_type = 'text/x-signal-plain';

@@ -65,6 +65,9 @@ class Nav(private val parts: Parts) {
     val top: Page get() = pages.top
     val all: List<Page> get() = pages.stack
 
+    /** Whether the way begins at the chats, and not where the phone is to be linked. */
+    val isLinked: Boolean get() = pages.root is ChatListPage
+
     internal fun begin(linked: Boolean) {
         pages = NavStack(first(linked))
     }
@@ -119,7 +122,7 @@ class Nav(private val parts: Parts) {
 
     /** Opens a chat right above the list, whatever led to it: a notification, or a few pages that are done with. */
     fun openChat(chat: Long) {
-        if ((top as? ChatPage)?.chat == chat || pages.root !is ChatListPage) return
+        if ((top as? ChatPage)?.chat == chat || !isLinked) return
         main.launch {
             val page = ChatPage(parts, chat)
             withTimeoutOrNull(READY) { page.ready() }

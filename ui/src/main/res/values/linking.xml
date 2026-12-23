@@ -3,7 +3,6 @@
 <resources>
     <string name="link_with_signal">Link with Signal</string>
     <string name="signal_on_kompakt">Signal messages on your Kompakt.</string>
-    <string name="was_signed_out">Signal no longer knows this phone. Please link it again.</string>
     <string name="joins_as_device">Sotto joins your Signal account as a linked device, like Signal Desktop. Your Signal app keeps working.</string>
     <string name="no_account_yet">No Signal account yet? Create one in the Signal app first.</string>
     <string name="not_by_signal">Sotto is not made by Signal or Mudita.</string>

@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.serigalan.kompakt.kit.CheckRow
 import com.serigalan.kompakt.kit.EmptyState
+import com.serigalan.kompakt.kit.Glyphs
+import com.serigalan.kompakt.kit.HeaderAction
 import com.serigalan.kompakt.kit.InputField
 import com.serigalan.kompakt.kit.KitType
 import com.serigalan.kompakt.kit.PrimaryButton
@@ -48,21 +50,26 @@ fun AttachScreen(poll: Boolean, onBack: () -> Unit, onPhoto: () -> Unit, onFile:
     }
 }
 
-/** The photos about to be sent, with a line to write below them. One alone can be sent for a single look. */
+/**
+ * The photos about to be sent, of which one is [shown], with a line to write below them. The plus leads to more, as long as
+ * there may be any. One alone can be sent for a single look.
+ */
 @Composable
-fun SendPhotosScreen(first: ImageBitmap?, count: Int, onBack: () -> Unit, onSend: (text: String, once: Boolean) -> Unit) {
+fun SendPhotosScreen(shown: ImageBitmap?, count: Int, onBack: () -> Unit, onMore: (() -> Unit)?, onSend: (text: String, once: Boolean) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
-    var once by rememberSaveable { mutableStateOf(false) }
-    Screen(stringResource(R.string.send_photo), onBack, if (count > 1) pluralStringResource(R.plurals.photo_count, count, count) else null, foot = {
+    var chosen by rememberSaveable { mutableStateOf(false) }
+    val once = chosen && count == 1
+    val more = if (onMore == null || once) emptyList() else listOf(HeaderAction(Glyphs.Add, stringResource(R.string.add_photo), onClick = onMore))
+    Screen(stringResource(R.string.send_photo), onBack, if (count > 1) pluralStringResource(R.plurals.photo_count, count, count) else null, more, foot = {
         Column {
             if (!once) InputField(null, text, { text = it }, hint = stringResource(R.string.write_here), capitalization = KeyboardCapitalization.Sentences, wrap = true)
-            if (count == 1) SwitchRow(stringResource(R.string.send_once), once, { once = it })
-            PrimaryButton(stringResource(R.string.send), { onSend(if (once) "" else text.trim(), once) }, Modifier.fillMaxWidth().padding(16.dp), enabled = first != null)
+            if (count == 1) SwitchRow(stringResource(R.string.send_once), once, { chosen = it })
+            PrimaryButton(stringResource(R.string.send), { onSend(if (once) "" else text.trim(), once) }, Modifier.fillMaxWidth().padding(16.dp), enabled = shown != null)
         }
     }) {
         Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-            if (first == null) TextMMD(stringResource(R.string.loading), style = KitType.Body)
-            else Image(first, stringResource(R.string.photo), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            if (shown == null) TextMMD(stringResource(R.string.loading), style = KitType.Body)
+            else Image(shown, stringResource(R.string.photo), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
     }
 }

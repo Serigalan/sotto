@@ -14,10 +14,11 @@ import com.serigalan.sotto.ui.BecomeMainScreen
 import com.serigalan.sotto.ui.DevicesScreen
 import com.serigalan.sotto.ui.FactUi
 import com.serigalan.sotto.ui.LinkDeviceScreen
+import com.serigalan.sotto.ui.LinkingDeviceScreen
 import com.serigalan.sotto.ui.R
-import com.serigalan.sotto.ui.SaveUi
 import com.serigalan.sotto.words.Words
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -121,28 +122,38 @@ private fun AddStep.Failed.words(words: Words): String = words.text(
 
 /** Lets the device in whose code was found. */
 class LinkDevicePage(parts: Parts, private val url: String, private val done: () -> Unit) : Page(parts) {
-    private val save = MutableStateFlow(SaveUi())
-    private val step = MutableStateFlow(parts.words.text(R.string.linking_device))
-    override val holds: Boolean get() = save.value.busy
+    /** How far it is; null as long as nothing goes on. */
+    private val step = MutableStateFlow<AddStep?>(null)
+    private val trouble = MutableStateFlow<String?>(null)
+    private var linking: Job? = null
+    override val holds: Boolean get() = step.value != null
 
     private fun link(history: Boolean) {
-        if (save.value.busy) return
-        save.value = SaveUi(busy = true)
-        scope.launch {
+        if (step.value != null) return
+        step.value = AddStep.Linking
+        linking = scope.launch {
             parts.devices.add(url, history).flowOn(Dispatchers.Default).collect { now ->
                 when (now) {
-                    AddStep.Linking -> step.value = parts.words.text(R.string.linking_device)
-                    AddStep.Copying -> step.value = parts.words.text(R.string.copying_history)
+                    AddStep.Linking, is AddStep.Copying -> step.value = now
                     AddStep.Done -> leave(parts.words.text(R.string.device_linked))
                     AddStep.Failed.WITHOUT_HISTORY -> leave(AddStep.Failed.WITHOUT_HISTORY.words(parts.words))
-                    is AddStep.Failed -> save.value = SaveUi(trouble = now.words(parts.words))
+                    is AddStep.Failed -> {
+                        step.value = null
+                        trouble.value = now.words(parts.words)
+                    }
                 }
             }
         }
     }
 
+    /** By now the device is linked. It only has to do without the history. */
+    private fun cancel() {
+        linking?.cancel()
+        leave(AddStep.Failed.WITHOUT_HISTORY.words(parts.words))
+    }
+
     private fun leave(word: String) {
-        save.value = SaveUi()
+        step.value = null
         nav.say(word)
         done()
         nav.back()
@@ -150,8 +161,14 @@ class LinkDevicePage(parts: Parts, private val url: String, private val done: ()
 
     @Composable
     override fun Show() {
-        val now by save.collectAsStateWithLifecycle()
-        val busy by step.collectAsStateWithLifecycle()
-        LinkDeviceScreen(now, busy, { nav.back() }, ::link)
+        val now by step.collectAsStateWithLifecycle()
+        val why by trouble.collectAsStateWithLifecycle()
+        when (val it = now) {
+            null -> LinkDeviceScreen(why, { nav.back() }, ::link)
+            is AddStep.Copying -> LinkingDeviceScreen(
+                parts.words.text(R.string.copying_history), if (it.files > 0) parts.words.text(R.string.restore_files, it.done, it.files) else null, ::cancel,
+            )
+            else -> LinkingDeviceScreen(parts.words.text(R.string.linking_device), null, null)
+        }
     }
 }

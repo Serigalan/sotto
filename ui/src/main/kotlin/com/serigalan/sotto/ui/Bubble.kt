@@ -83,6 +83,7 @@ internal fun Bubble(message: MessageUi, large: Boolean, playing: PlayingUi?, on:
             message.text?.let { MessageText(it, messageStyle(large), message.id, on::link) }
             message.link?.let { LinkBox(it) { on.link(it.url) } }
             message.place?.let { InlineButton(stringResource(R.string.show_on_map), { on.place(it) }, Modifier.padding(top = 8.dp).fillMaxWidth(), Glyphs.Place) }
+            message.call?.let { InlineButton(stringResource(R.string.join), { on.link(it) }, Modifier.padding(top = 8.dp).fillMaxWidth(), Glyphs.Phone) }
             message.note?.let { TextMMD(it, style = messageStyle(large).copy(fontStyle = FontStyle.Italic)) }
             if (message.sent == SentUi.FAILED) {
                 InlineButton(stringResource(R.string.send_again), { on.again(message.id) }, Modifier.padding(top = 8.dp).fillMaxWidth(), Glyphs.Send)

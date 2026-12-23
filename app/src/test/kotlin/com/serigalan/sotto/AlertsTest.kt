@@ -5,14 +5,23 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.serigalan.sotto.core.Account
+import com.serigalan.sotto.core.Line
+import com.serigalan.sotto.core.addEvent
 import com.serigalan.sotto.core.chatWith
+import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.person
+import com.serigalan.sotto.core.set
 import com.serigalan.sotto.device.Channels
 import com.serigalan.sotto.device.Pulses
+import com.serigalan.sotto.device.VoicePlayer
 import com.serigalan.sotto.device.pulses
+import com.serigalan.sotto.model.CallResult
 import com.serigalan.sotto.model.Details
+import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.model.MessageState
+import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.ui.NotifyKind
 import com.serigalan.sotto.ui.NotifyUi
 import com.serigalan.sotto.ui.Pattern
@@ -29,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowMediaPlayer
 
 @RunWith(RobolectricTestRunner::class)
 class AlertsTest {
@@ -65,13 +75,13 @@ class AlertsTest {
     }
 
     /** A message comes in, and what the phone shows for it. */
-    private fun shownFor(text: String): Notification? = runBlocking {
-        val message = parts.store.write {
-            val ada = person(TestApp.ADA)
-            messageQueries.add(chatWith(ada), ada, false, app.clock.now(), app.clock.now(), MessageKind.TEXT, MessageState.RECEIVED, text, Details.NONE, true, 0, null, null)
-            messageQueries.lastId().executeAsOne()
-        }
-        parts.notifier.arrived(message)
+    private fun shownFor(text: String): Notification? = shownFor { ada ->
+        messageQueries.add(chatWith(ada), ada, false, app.clock.now(), app.clock.now(), MessageKind.TEXT, MessageState.RECEIVED, text, Details.NONE, true, 0, null, null)
+        messageQueries.lastId().executeAsOne()
+    }
+
+    private fun shownFor(news: SottoDb.(ada: Long) -> Long): Notification? = runBlocking {
+        parts.notifier.arrived(parts.store.write { news(person(TestApp.ADA)) })
         var tries = 0
         while (tries++ < 100) {
             manager.activeNotifications.firstOrNull { it.tag == "chat" }?.let { return@runBlocking it.notification }
@@ -95,6 +105,48 @@ class AlertsTest {
         manager.cancelAll()
         choose(NotifyUi(on = false))
         assertNull(shownFor("Nichts zu sehen"))
+    }
+
+    @Test fun aMissedCallIsToldOfWithoutASound() {
+        choose(NotifyUi())
+        val now = app.clock.now()
+        shownFor { ada -> addEvent(chatWith(ada), ada, Event.Call(result = CallResult.MISSED, id = 7), now, now, unread = true) }.let {
+            assertEquals("Verpasster Anruf", it?.text())
+            // A part of a group is not heard if only its summary would be.
+            assertEquals(Notification.GROUP_ALERT_SUMMARY, it?.groupAlertBehavior)
+        }
+        manager.cancelAll()
+        assertEquals(Notification.GROUP_ALERT_ALL, shownFor("Ruf bitte zurück")?.groupAlertBehavior)
+    }
+
+    @Test fun whoeverWasSignedOutIsToldSoAfterARestartToo() {
+        assertEquals(Line.OFF, parts.signal.line.value)
+        runBlocking { parts.store.write { this[Account.SIGNED_OUT] = true } }
+        assertEquals(Line.SIGNED_OUT, TestParts(app, parts.store).signal.line.value)
+    }
+
+    @Test fun theSpeedOfVoiceNotesIsKept() {
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 0) }
+        fun until(done: () -> Boolean) {
+            val since = System.nanoTime()
+            while (!done()) {
+                check(System.nanoTime() - since < LONG * 1_000_000)
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+        }
+        fun play(player: VoicePlayer): Float {
+            player.play(1, { ByteArray(8) }, { null })
+            until { player.playing.value != null }
+            return player.playing.value!!.speed
+        }
+        assertEquals(1f, play(parts.player))
+        parts.player.faster()
+        assertEquals(1.5f, parts.player.playing.value!!.speed)
+        until { runBlocking { parts.store.read { this[Choices.SPEED] } } == 1.5f }
+        parts.player.stop()
+        // As after the app was started anew.
+        assertEquals(1.5f, play(TestParts(app, parts.store).player))
     }
 
     @Test fun anotherSoundIsAnotherChannel() {

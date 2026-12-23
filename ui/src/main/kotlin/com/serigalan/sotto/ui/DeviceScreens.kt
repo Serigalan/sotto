@@ -69,14 +69,24 @@ fun DevicesScreen(devices: List<FactUi>?, trouble: String?, onBack: () -> Unit, 
 
 /** A device was found that wants to be let in. */
 @Composable
-fun LinkDeviceScreen(save: SaveUi, /** What goes on while it is busy. */ step: String, onBack: () -> Unit, onLink: (history: Boolean) -> Unit) {
+fun LinkDeviceScreen(trouble: String?, onBack: () -> Unit, onLink: (history: Boolean) -> Unit) {
     var history by rememberSaveable { mutableStateOf(true) }
-    Screen(stringResource(R.string.link_device), onBack.takeIf { !save.busy }) {
+    Screen(stringResource(R.string.link_device), onBack) {
         PagedList(rememberPagedState(), inset = false) {
             TextMMD(stringResource(R.string.link_device_text), Modifier.padding(16.dp), style = KitType.Body)
-            SwitchRow(stringResource(R.string.hand_over_history), history, { history = it }, enabled = !save.busy)
-            SaveButton(save, true, stringResource(R.string.link), step) { onLink(history) }
+            SwitchRow(stringResource(R.string.hand_over_history), history, { history = it })
+            SaveButton(SaveUi(trouble = trouble), true, stringResource(R.string.link)) { onLink(history) }
         }
+    }
+}
+
+/** The device is being let in. How far that is says [step], and what more there is to it, [detail]; handing over the history can be called off. */
+@Composable
+fun LinkingDeviceScreen(step: String, detail: String?, onCancel: (() -> Unit)?) {
+    Screen(stringResource(R.string.link_device), foot = {
+        if (onCancel != null) SecondaryButton(stringResource(R.string.cancel), onCancel, Modifier.fillMaxWidth().padding(16.dp))
+    }) {
+        Middle(listOfNotNull(step, detail).joinToString("\n"))
     }
 }
 

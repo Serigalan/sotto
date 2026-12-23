@@ -17,6 +17,7 @@ import com.serigalan.sotto.core.Heard
 import com.serigalan.sotto.core.HistoryStep
 import com.serigalan.sotto.core.Key
 import com.serigalan.sotto.core.Line
+import com.serigalan.sotto.core.Linking
 import com.serigalan.sotto.core.MediaFiles
 import com.serigalan.sotto.core.ProfileEditing
 import com.serigalan.sotto.core.SafetyNumbers
@@ -91,6 +92,7 @@ open class Parts(val app: App, val store: Store) {
     open val profile: ProfileEditing get() = signal.profile
     open val safety: SafetyNumbers get() = signal.safety
     open val devices: Devices get() = signal.devices
+    open val linking: Linking get() = signal.linking
     open val folderBackups: FolderBackups get() = signal.folderBackups
     open val cloudBackups: CloudBackups get() = signal.cloudBackups
     open fun look(): Flow<Look> = scanner.look()
@@ -114,7 +116,7 @@ open class Parts(val app: App, val store: Store) {
     val ringing = CallAlerts(app, this)
     val pictures = PictureShelf(store, media)
     val outside = Outside(app, media)
-    val player = VoicePlayer(app, scope)
+    val player = VoicePlayer(app, scope, { choices.value.speed }) { speed -> scope.launch { store.write { this[Choices.SPEED] = speed } } }
     val recorder = VoiceRecorder(app)
     val places = PlaceFinder(app)
     val nav = Nav(this)
@@ -172,7 +174,7 @@ open class Parts(val app: App, val store: Store) {
     }
 
     /** Connects and works, until the phone is no longer linked. */
-    fun start() {
+    protected open fun start() {
         synchronized(this) {
             if (running?.isActive == true) return
             running = scope.launch {
@@ -189,6 +191,12 @@ open class Parts(val app: App, val store: Store) {
                 ConnectionService.stop(app)
             }
         }
+    }
+
+    /** The phone is a device of the account now, or another one than before: connects, and does what comes first. */
+    fun startAnew() {
+        start()
+        engine.jobs.nudge()
     }
 
     /** Someone looks at the app. */

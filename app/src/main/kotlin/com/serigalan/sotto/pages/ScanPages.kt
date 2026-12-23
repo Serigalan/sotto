@@ -2,7 +2,6 @@
 package com.serigalan.sotto.pages
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,10 +75,10 @@ class ScanPage(parts: Parts, private val title: String, private val paste: Boole
         val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { may ->
             if (may) allowed.value = true else notice.value = parts.words.text(R.string.camera_off)
         }
-        val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) scope.launch {
+        val pick = rememberPhotoPicker(parts) { uris ->
+            scope.launch {
                 val code = try {
-                    withContext(Dispatchers.IO) { parts.scanner.read(uri) }
+                    withContext(Dispatchers.IO) { parts.scanner.read(uris.first()) }
                 } catch (_: IOException) {
                     null
                 }
@@ -94,13 +93,7 @@ class ScanPage(parts: Parts, private val title: String, private val paste: Boole
         // The camera is only on while the page can be seen.
         val owner = LocalLifecycleOwner.current
         LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { look() } }
-        ScanScreen(title, seen, why, { nav.back() }, onPicture = {
-            try {
-                pick.launch(arrayOf("image/*"))
-            } catch (_: ActivityNotFoundException) {
-                nav.say(parts.words.text(R.string.no_picker))
-            }
-        }, onPaste = if (!paste) null else ({
+        ScanScreen(title, seen, why, { nav.back() }, onPicture = pick, onPaste = if (!paste) null else ({
             refused = null
             take(context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim())
         }))

@@ -40,7 +40,7 @@ fun SettingsScreen(onBack: () -> Unit, onProfile: () -> Unit, onAccount: () -> U
 data class AccountUi(val number: String?, val mainDevice: Boolean, val connection: String)
 
 @Composable
-fun AccountScreen(ui: AccountUi, onBack: () -> Unit, onConnection: () -> Unit, onDevices: () -> Unit, onMain: () -> Unit, onUnlink: () -> Unit) {
+fun AccountScreen(ui: AccountUi, onBack: () -> Unit, onConnection: () -> Unit, onDevices: () -> Unit, onHistory: () -> Unit, onMain: () -> Unit, onUnlink: () -> Unit) {
     Screen(stringResource(R.string.account), onBack) {
         val device = stringResource(if (ui.mainDevice) R.string.main_device else R.string.linked_device)
         Menu {
@@ -49,6 +49,7 @@ fun AccountScreen(ui: AccountUi, onBack: () -> Unit, onConnection: () -> Unit, o
             page(R.string.connection, ui.connection, onConnection)
             if (ui.mainDevice) page(R.string.linked_devices, onClick = onDevices)
             else {
+                page(R.string.transfer_history, onClick = onHistory)
                 page(R.string.become_main, onClick = onMain)
                 action(R.string.unlink, onClick = onUnlink)
             }

@@ -7,6 +7,7 @@ import com.serigalan.sotto.core.Choice
 import com.serigalan.sotto.core.Clock
 import com.serigalan.sotto.core.ContactsCopy
 import com.serigalan.sotto.core.Devices
+import com.serigalan.sotto.core.KEPT_BY_SIGNAL
 import com.serigalan.sotto.core.MainResult
 import com.serigalan.sotto.core.MediaFiles
 import com.serigalan.sotto.core.OtherDevice
@@ -15,6 +16,7 @@ import com.serigalan.sotto.core.Post
 import com.serigalan.sotto.core.Power
 import com.serigalan.sotto.core.Sent
 import com.serigalan.sotto.core.get
+import com.serigalan.sotto.store.HereLatestFirst
 import com.serigalan.sotto.store.Store
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -25,10 +27,12 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.Base64
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okio.ByteString.Companion.toByteString
@@ -39,6 +43,7 @@ import org.signal.libsignal.protocol.InvalidKeyException
 import org.signal.libsignal.protocol.ServiceId
 import org.signal.libsignal.provisioning.v1.Provisioning as Encryption
 import org.signal.libsignal.provisioning.v1.ProvisioningPublicKey
+import org.whispersystems.signalservice.internal.push.AttachmentPointer
 import org.whispersystems.signalservice.internal.push.ContactDetails
 import org.whispersystems.signalservice.internal.push.ProvisionMessage
 import org.whispersystems.signalservice.internal.push.ProvisioningVersion
@@ -131,10 +136,7 @@ internal class OtherDevices(
         }
         val linked = await(ticket.tokenIdentifier) ?: return@flow emit(AddStep.Failed.EXPIRED)
         changed()
-        if (secret != null) {
-            emit(AddStep.Copying)
-            if (!copy(linked, secret)) return@flow emit(AddStep.Failed.WITHOUT_HISTORY)
-        }
+        if (secret != null && !copy(linked, secret) { done, files -> emit(AddStep.Copying(done, files)) }) return@flow emit(AddStep.Failed.WITHOUT_HISTORY)
         emit(AddStep.Done)
     }
 
@@ -153,22 +155,50 @@ internal class OtherDevices(
     }
 
     /** Hands the new device all that was written so far, in a file that only it can open. */
-    private suspend fun copy(to: Linked, secret: ByteArray): Boolean {
+    private suspend fun copy(to: Linked, secret: ByteArray, step: suspend (done: Int, files: Int) -> Unit): Boolean {
         val file = File(work.apply { mkdirs() }, "for-device")
-        val place = try {
+        var place: UploadPlace? = null
+        var told = false
+        try {
+            step(0, 0)
+            renewFiles(step)
             val key = BackupKey(secret).let { MessageBackupKey(it, it.deriveBackupId(ServiceId.Aci.parseFromString(store.read { this[Account.ACI]!! }))) }
             archiver.write(file.outputStream().buffered(), key, ArchiveFor.DEVICE, clock.now())
-            power.awake { loader.bring(file) }
+            place = power.awake { loader.bring(file) }
         } catch (_: IOException) {
-            null
+            // It goes on without.
         } finally {
             file.delete()
+            // The other device waits for a word, also for one that nothing is to come, and also if this was called off here.
+            withContext(NonCancellable) {
+                val said = place?.let { Place(it.cdn, it.key) } ?: Place(error = "CONTINUE_WITHOUT_UPLOAD")
+                told = service.ask("PUT", "/v1/devices/transfer_archive", JSON.encodeToString(Transfer.serializer(), Transfer(to.id, to.registrationId, said))) is Reply.Ok
+            }
         }
-        // The other device waits for a word, also for one that nothing is to come.
-        val said = if (place != null) Place(place.cdn, place.key) else Place(error = "CONTINUE_WITHOUT_UPLOAD")
-        val told = service.ask("PUT", "/v1/devices/transfer_archive", JSON.encodeToString(Transfer.serializer(), Transfer(to.id, to.registrationId, said)))
-        return place != null && told is Reply.Ok
+        return place != null && told
     }
+
+    /**
+     * The new device loads the files of messages from Signal, which forgets them after a while. Those it could not get any
+     * more are brought there again before, the latest first, for as long as it can be let wait.
+     */
+    private suspend fun renewFiles(step: suspend (done: Int, files: Int) -> Unit) {
+        val since = clock.now()
+        val old = store.read { attachmentQueries.hereLatestFirst().executeAsList() }.filter { broughtAt(it) < since - STILL_THERE }.map { it.id }
+        var failed = 0
+        var said = 0L
+        old.forEachIndexed { i, file ->
+            val now = clock.now()
+            if (failed == PATIENT || now - since > LONGEST) return
+            if (now - said > SELDOM) step(i, old.size).also { said = now }
+            val remote = power.awake { loader.upload(file) }
+            if (remote != null) store.write { attachmentQueries.setRemote(remote.array, file) } else delay(PAUSE)
+            failed = if (remote != null) 0 else failed + 1
+        }
+    }
+
+    /** When Signal got a file; 0 if it never did. */
+    private fun broughtAt(row: HereLatestFirst): Long = row.remote?.let(AttachmentPointer.ADAPTER::decode)?.run { uploadTimestamp?.takeIf { it > 0 } ?: row.sent_at } ?: 0
 
     /** Sends the other devices the list of all contacts, as they ask for it after they were linked. */
     suspend fun tellContacts(at: Long): Outcome {
@@ -206,5 +236,16 @@ internal class OtherDevices(
         /** Seconds the server may take to answer. */
         const val WAIT = 30
         const val PATIENCE = 2 * 60_000L
+
+        /** A file younger than this can still be had for some days, so for longer than the new device needs. */
+        const val STILL_THERE = KEPT_BY_SIGNAL - 5 * 24 * 3_600_000L
+
+        /** After so many files in a row that could not be brought to Signal, the others stay behind. */
+        const val PATIENT = 5
+        const val PAUSE = 2_000L
+        const val SELDOM = 5_000L
+
+        /** A new device waits an hour for the history, and that has to be written after the files. */
+        const val LONGEST = 30 * 60_000L
     }
 }

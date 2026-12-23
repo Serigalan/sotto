@@ -6,7 +6,8 @@ and does not touch their data. It joins your account like any new device and get
 ## Signal on another phone is your main device
 
 1. In the new Sotto, choose *Link with Signal*, and scan the code with Signal: *Settings → Linked devices → Link a new
-   device*. If Signal offers to transfer the message history, accept.
+   device*. If Signal offers to transfer the message history, accept. That can be made up for later under *Settings →
+   Account → Transfer history*, which links the phone once more and keeps what is there.
 2. Messages that Signal does not have, for example because the phone is newer than your account, come from a backup: in the
    earlier Sotto, write one under *Settings → Backups → Local backups*, and in the new one read it under *Settings → Backups
    → Restore a backup*. What is there already is not doubled.

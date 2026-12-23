@@ -66,6 +66,33 @@ class PeopleTest : WholeApp() {
         waitFor("+491515550102")
     }
 
+    @Test fun whoeverIsTypedIntoTheContactsIsLookedForOnSignal() {
+        waitFor("Chats")
+        tapOn("Erstellen")
+        tap("Kontakte")
+        waitFor("Notiz an mich")
+        waitFor("Grace Hopper")
+        type("clara.20")
+        tap("Bei Signal suchen")
+        waitFor("clara.20 nutzt Signal nicht.")
+        tapOn("Zurück")
+        retype("clara.19")
+        rule.waitUntilAtLeastOneExists(hasText("clara.19") and hasText("Bei Signal suchen"), LONG)
+        shot("h3-typed")
+        tap("Bei Signal suchen")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Nachricht schreiben"), LONG)
+        tapOn("Zurück")
+        // Not of interest any more once they are among the contacts, and never for a number that is too short.
+        write { personQueries.setKnown(true, personQueries.byAci(TestParts.CLARA).executeAsOne().id) }
+        rule.waitUntilDoesNotExist(hasText("Bei Signal suchen"), LONG)
+        retype("01515")
+        waitFor("Nichts gefunden.")
+        retype("01515 550102")
+        tap("Bei Signal suchen")
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Nachricht schreiben"), LONG)
+        waitFor("+491515550102")
+    }
+
     @Test fun aGroupIsMadeAndLookedAfter() {
         waitFor("Chats")
         tapOn("Erstellen")

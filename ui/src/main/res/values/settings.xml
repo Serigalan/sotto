@@ -9,6 +9,7 @@
     <string name="this_device">This device</string>
     <string name="main_device">Main device</string>
     <string name="linked_device">Linked device</string>
+    <string name="transfer_history">Transfer history</string>
     <string name="unlink">Unlink this phone</string>
     <string name="ask_unlink">Unlink this phone?</string>
     <string name="ask_unlink_text">All messages are deleted from this phone. Your Signal account and your other devices stay as they are.</string>

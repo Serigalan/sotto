@@ -135,7 +135,12 @@ same, so nobody's safety number changes, but all other devices are gone then, an
 again right after. The new keys are written down before the request: if its answer gets lost, it is asked again with the
 same ones once the connection finds out that the old device is no longer known.
 
-`OtherDevices` lets others in, hands them the history, answers what they ask for and shows them out.
+`OtherDevices` lets others in, hands them the history, answers what they ask for and shows them out. A new device loads the
+files of messages from Signal, which keeps them for 45 days; older ones are brought there again before the history is
+written. Whoever does not want to wait for that can call it off, and the new device is told that nothing is to come.
+
+The main device hands over its history only to a device that is just being linked. So a phone that is linked already links
+once more to get it (`Provisioning`): it goes on with its chats as a new device, and takes the one it was off the account.
 
 ## Staying connected
 

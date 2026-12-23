@@ -50,13 +50,31 @@ internal class Provisioning(
     private val ask: suspend (path: String, json: String, authorization: String) -> Reply<Raw>,
     private val store: Store,
     private val clock: Clock,
+    /** Does something while the phone is not connected as the device it was so far. */
+    private val away: suspend (suspend () -> LinkStep) -> LinkStep = { it() },
+    /** Takes a device off its account, as itself. */
+    private val leave: suspend (device: Long, authorization: String) -> Unit = { _, _ -> },
 ) : Linking {
 
     override fun link(name: String): Flow<LinkStep> = flow {
         val message = receive() ?: return@flow emit(LinkStep.Failed(LinkStep.Why.OFFLINE))
         emit(LinkStep.Registering)
-        emit(register(message, name))
+        val before = store.read { former() }
+        val step = away { register(message, name) }
+        // The device this phone was until now would stay in the list, and nobody would be behind it any more.
+        if (step == LinkStep.Linked && before != null) leave(before.device, basic("${before.aci}.${before.device}", before.password))
+        emit(step)
     }
+
+    private class Former(val aci: String, val device: Long, val password: String)
+
+    /** The device of an account that this phone is already; null if it is none, or Signal has forgotten it. */
+    private fun SottoDb.former(): Former? {
+        if (this[Account.SIGNED_OUT] == true) return null
+        return Former(this[Account.ACI] ?: return null, this[Account.DEVICE] ?: return null, this[Account.PASSWORD] ?: return null)
+    }
+
+    private fun basic(user: String, password: String) = "Basic " + Base64.getEncoder().encodeToString("$user:$password".encodeToByteArray())
 
     private sealed interface FromServer {
         class Address(val address: String) : FromServer
@@ -130,8 +148,7 @@ internal class Provisioning(
         val code = message.provisioningCode ?: return failed(LinkStep.Why.OTHER)
         val new = NewDevice.make(aci, pni.takeIf { pniKeys != null }, message.number?.ifEmpty { null }, aciKeys, pniKeys, clock.now())
         // Whoever has no number is named by the account itself.
-        val login = "${new.number ?: aci}:${new.password}"
-        val reply = ask(PATH, Json.encodeToString(LinkRequest.serializer(), new.request(code, name)), "Basic " + Base64.getEncoder().encodeToString(login.encodeToByteArray()))
+        val reply = ask(PATH, Json.encodeToString(LinkRequest.serializer(), new.request(code, name)), basic(new.number ?: aci, new.password))
         return when (reply) {
             is Reply.Ok -> {
                 val device = Json { ignoreUnknownKeys = true }.decodeFromString(LinkReply.serializer(), reply.value.text).deviceId

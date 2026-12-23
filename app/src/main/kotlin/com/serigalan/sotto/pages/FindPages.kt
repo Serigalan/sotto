@@ -116,20 +116,21 @@ class CountryPage(parts: Parts, private val chosen: Country, private val onChoos
     }
 }
 
-/** Where a link to someone on Signal leads, such as https://signal.me/#eu/… */
+/** Looks for someone and leads to the chat with them: from a link such as https://signal.me/#eu/…, or from a search. */
 class SomeonePage(parts: Parts, private val wanted: Wanted) : Page(parts) {
     private val trouble = MutableStateFlow<String?>(null)
 
     init {
         scope.launch {
-            val typed = (wanted as? Wanted.Number)?.number.orEmpty()
+            val called = wanted.called(parts.words)
             trouble.value = when (val result = parts.through { parts.finding.find(wanted) }) {
                 is FindResult.Found -> {
                     nav.open(ChatPage(parts, parts.store.write { chatWith(result.person) }), replace = true)
                     null
                 }
-                FindResult.Not.NOBODY, FindResult.Not.WRONG -> if (typed.isEmpty()) parts.words.text(R.string.nobody_there) else parts.words.text(R.string.not_on_signal, parts.words.number(typed))
-                is FindResult.Not -> result.trouble(parts.words, typed, isNumber = true)
+                is FindResult.Not ->
+                    if (called == null && result in setOf(FindResult.Not.NOBODY, FindResult.Not.WRONG)) parts.words.text(R.string.nobody_there)
+                    else result.trouble(parts.words, called.orEmpty(), wanted is Wanted.Number)
             }
         }
     }

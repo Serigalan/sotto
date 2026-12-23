@@ -7,6 +7,7 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.PlaybackParams
 import android.os.PowerManager
 import android.os.SystemClock
 import android.system.Os
@@ -47,14 +48,17 @@ fun lengthOf(sound: ByteArray): Long? = try {
 }
 
 /** Plays one voice note at a time, and the next one after it. All of it happens on the main thread. */
-class VoicePlayer(private val context: Context, private val scope: CoroutineScope) {
+class VoicePlayer(
+    private val context: Context, private val scope: CoroutineScope,
+    /** The speed that was chosen last, and where a new one is kept. */
+    private val chosen: () -> Float, private val choose: (Float) -> Unit,
+) {
     data class Playing(val file: Long, val at: Long, val length: Long, val speed: Float)
 
     private val now = MutableStateFlow<Playing?>(null)
     val playing: StateFlow<Playing?> = now
     private var player: MediaPlayer? = null
     private var ticking: Job? = null
-    private var speed = 1f
 
     /** Plays [file], whose sound [load] brings. At its end [next] says what follows. */
     fun play(file: Long, load: suspend (Long) -> ByteArray?, next: suspend (Long) -> Long?) {
@@ -62,13 +66,14 @@ class VoicePlayer(private val context: Context, private val scope: CoroutineScop
         ticking = scope.launch(Dispatchers.Main) {
             val sound = withContext(Dispatchers.IO) { load(file) } ?: return@launch
             val new = MediaPlayer()
+            val speed = chosen()
             try {
                 new.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 new.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
                 new.setDataSource(Sound(sound))
                 new.prepare()
                 new.start()
-                new.playbackParams = new.playbackParams.setSpeed(speed)
+                new.playbackParams = PlaybackParams().setSpeed(speed)
             } catch (e: IOException) {
                 Log.w("Voice", "cannot play", e)
                 new.release()
@@ -77,8 +82,9 @@ class VoicePlayer(private val context: Context, private val scope: CoroutineScop
             player = new
             var over = false
             new.setOnCompletionListener { over = true }
+            now.value = Playing(file, 0, new.duration.toLong(), speed)
             while (!over) {
-                now.value = Playing(file, new.currentPosition.toLong(), new.duration.toLong(), speed)
+                now.value = now.value?.copy(at = new.currentPosition.toLong())
                 // Once a second is enough to see it move, and as much as e-ink should have to do.
                 delay(if (new.duration - new.currentPosition < 1000) 150 else 1000)
             }
@@ -102,10 +108,11 @@ class VoicePlayer(private val context: Context, private val scope: CoroutineScop
 
     /** Once, one and a half times, twice as fast, and from the beginning. The speed holds for the next ones too. */
     fun faster() {
-        speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
-        val current = player ?: return
-        current.playbackParams = current.playbackParams.setSpeed(speed)
-        now.value = now.value?.copy(speed = speed)
+        val before = now.value ?: return
+        val speed = when (before.speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+        player?.playbackParams = PlaybackParams().setSpeed(speed)
+        now.value = before.copy(speed = speed)
+        choose(speed)
     }
 }
 

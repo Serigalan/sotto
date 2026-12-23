@@ -93,4 +93,5 @@ fun SottoDb.fetchRecentFiles(now: Long) {
     for (file in attachmentQueries.offeredSince(LOAD_AT_ONCE, now - KEPT_BY_SIGNAL).executeAsList()) todo(Work.LoadFile(file), now, once = true)
 }
 
-private const val KEPT_BY_SIGNAL = 45 * 24 * 3_600_000L
+/** For how long after it was sent a file can be had from Signal. */
+const val KEPT_BY_SIGNAL = 45 * 24 * 3_600_000L

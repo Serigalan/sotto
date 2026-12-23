@@ -63,7 +63,11 @@ class Signal(private val store: Store, media: MediaFiles, private val clock: Clo
 
     /** Something was put on the list of the core. */
     private var worked: () -> Unit = {}
-    private val connection = Connection(dialer, power, clock, { envelope, at -> keep(envelope, at) }, {})
+    private val connection = Connection(
+        dialer, power, clock, { envelope, at -> keep(envelope, at) }, {},
+        // Signal does not take the device back, so nobody has to ask again. But the user has to be told, today as well.
+        before = if (store.db[Account.SIGNED_OUT] == true) Line.SIGNED_OUT else Line.OFF,
+    )
     private val service = LibsignalService(connection, store) { user, password, request -> network.cdsiLookup(user, password, request) {}.await() }
     private val http = Http(Servers.userAgent(version))
     private val keeper = KeyKeeper(service, store, clock)
@@ -101,7 +105,7 @@ class Signal(private val store: Store, media: MediaFiles, private val clock: Clo
         SignalCloud(service, LibsignalBackups(connection) { name, password -> network.svrB(name, password) }, files, archiver, restorer, store, clock, power, folder)
     val linking: Linking = Provisioning(
         connect = { listener -> network.connectProvisioning(listener).await().also { it.start() } },
-        ask = ::register, store = store, clock = clock,
+        ask = ::register, store = store, clock = clock, away = { connection.away(it) }, leave = ::leave,
     )
 
     /** Keeps the connection open until the device is no longer linked. */
@@ -124,12 +128,19 @@ class Signal(private val store: Store, media: MediaFiles, private val clock: Clo
     private suspend fun register(path: String, json: String, authorization: String): Reply<Raw> {
         val reply = service.ask("PUT", path, json, asOurselves = false, headers = mapOf("authorization" to authorization))
         if (reply !is Reply.No || reply.status in setOf(403, 409, 411, 422)) return reply
-        val request = Request.Builder().url("https://chat.signal.org$path").header("Authorization", authorization).put(json.toRequestBody("application/json".toMediaType())).build()
-        return try {
-            http.call(request).reply { Raw(it.code, it.body.bytes(), emptyMap()) }
-        } catch (_: java.io.IOException) {
-            Reply.Later()
-        }
+        return web(path, authorization) { put(json.toRequestBody("application/json".toMediaType())) }
+    }
+
+    /** Takes a device off the account that this phone was until now. If that fails it stays in the list, where the main device can remove it. */
+    private suspend fun leave(device: Long, authorization: String) {
+        web("/v1/devices/$device", authorization) { delete() }
+    }
+
+    /** Asks the chat server without a connection, as whoever [authorization] tells. */
+    private suspend fun web(path: String, authorization: String, method: Request.Builder.() -> Unit): Reply<Raw> = try {
+        http.call(Request.Builder().url("https://chat.signal.org$path").header("Authorization", authorization).apply(method).build()).reply { Raw(it.code, it.body.bytes(), emptyMap()) }
+    } catch (_: java.io.IOException) {
+        Reply.Later()
     }
 
     /** Takes this device off the account. That it could not be told is no reason to keep it. */

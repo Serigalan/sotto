@@ -7,7 +7,7 @@
     <string name="attach">Attach</string>
     <string name="call">Call</string>
     <string name="details">Details</string>
-    <string name="disappearing_after">Messages stay %1$s</string>
+    <string name="disappearing_after">Deletes after %1$s</string>
     <string name="writing">writes…</string>
     <string name="writing_by">%1$s writes…</string>
     <string name="writing_several">several people write…</string>

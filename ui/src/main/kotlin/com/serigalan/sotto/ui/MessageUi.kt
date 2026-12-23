@@ -37,6 +37,8 @@ data class MessageUi(
     val link: PreviewUi? = null,
     /** The place the text links to. */
     val place: Place? = null,
+    /** The link to a call in the text. */
+    val call: String? = null,
     /** In place of what Sotto cannot show. */
     val note: String? = null,
     /** The emoji others and we reacted with; each once, with its count from two on. */

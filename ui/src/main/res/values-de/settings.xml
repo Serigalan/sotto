@@ -9,6 +9,7 @@
     <string name="this_device">Dieses Gerät</string>
     <string name="main_device">Hauptgerät</string>
     <string name="linked_device">Gekoppeltes Gerät</string>
+    <string name="transfer_history">Verlauf übertragen</string>
     <string name="unlink">Koppelung aufheben</string>
     <string name="ask_unlink">Koppelung aufheben?</string>
     <string name="ask_unlink_text">Alle Nachrichten werden von diesem Telefon gelöscht. Dein Signal-Konto und deine anderen Geräte bleiben, wie sie sind.</string>

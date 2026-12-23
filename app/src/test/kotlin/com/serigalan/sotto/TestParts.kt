@@ -16,6 +16,8 @@ import com.serigalan.sotto.core.Heard
 import com.serigalan.sotto.core.HttpAnswer
 import com.serigalan.sotto.core.LinkAnswer
 import com.serigalan.sotto.core.LinkEngine
+import com.serigalan.sotto.core.LinkStep
+import com.serigalan.sotto.core.Linking
 import com.serigalan.sotto.core.ProfileEditing
 import com.serigalan.sotto.core.ProfileResult
 import com.serigalan.sotto.core.Relay
@@ -39,7 +41,16 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** The app without a connection, but with someone in place of Signal who does at once what is asked for. */
 class TestParts(app: App, store: Store) : Parts(app, store) {
+    /** It never connects. */
+    override fun start() = Unit
+
     override val devices = TestDevices(store)
+
+    /** How linking this phone goes. */
+    val steps = MutableSharedFlow<LinkStep>(extraBufferCapacity = 8)
+    override val linking = object : Linking {
+        override fun link(name: String) = steps
+    }
     val kept = TestBackups()
     override val folderBackups get() = kept
     override val cloudBackups get() = kept

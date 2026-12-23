@@ -17,6 +17,7 @@ import com.serigalan.sotto.core.RestoreResult
 import com.serigalan.sotto.core.RestoreStep
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.store.Store
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 
 /** The devices of an account without a server that would know them. */
@@ -35,8 +36,12 @@ class TestDevices(private val store: Store) : Devices {
     override fun add(url: String, history: Boolean) = flow {
         emit(AddStep.Linking)
         if (url.endsWith("old")) return@flow emit(AddStep.Failed.EXPIRED)
-        all += OtherDevice(5, "Tablet", 1_766_200_000_000)
-        if (history) emit(AddStep.Copying)
+        all += OtherDevice(all.size + 4, if (url.endsWith("slow")) "Laptop" else "Tablet", 1_766_200_000_000)
+        if (url.endsWith("slow")) {
+            emit(AddStep.Copying(12, 340))
+            awaitCancellation()
+        }
+        if (history) emit(AddStep.Copying())
         emit(AddStep.Done)
     }
 

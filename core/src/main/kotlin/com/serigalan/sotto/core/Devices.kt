@@ -21,7 +21,10 @@ interface Devices {
     /** All but this one; null without a connection. */
     suspend fun others(): List<OtherDevice>?
 
-    /** Adds the device that shows a code with this [url]; with [history] it gets all that was written so far. */
+    /**
+     * Adds the device that shows a code with this [url]; with [history] it gets all that was written so far. Whoever stops
+     * collecting while that is [AddStep.Copying] leaves the device linked, but without it.
+     */
     fun add(url: String, history: Boolean): Flow<AddStep>
 
     /** Takes a device off the account. */
@@ -49,8 +52,8 @@ sealed interface AddStep {
     /** The device is being let in. */
     data object Linking : AddStep
 
-    /** It is one of the account now, and the history is on its way. */
-    data object Copying : AddStep
+    /** It is one of the account now, and the history is on its way: first the [files] that Signal does not have any more, of which [done] are there. */
+    data class Copying(val done: Int = 0, val files: Int = 0) : AddStep
     data object Done : AddStep
 
     enum class Failed : AddStep {

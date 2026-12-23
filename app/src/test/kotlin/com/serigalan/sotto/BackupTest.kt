@@ -20,6 +20,7 @@ import com.serigalan.sotto.core.BackupPlace
 import com.serigalan.sotto.core.BackupResult
 import com.serigalan.sotto.core.BackupTrouble
 import com.serigalan.sotto.core.FoundBackup
+import com.serigalan.sotto.core.LinkStep
 import com.serigalan.sotto.core.MAIN_DEVICE
 import com.serigalan.sotto.core.MainResult
 import com.serigalan.sotto.core.RestoreResult
@@ -217,6 +218,36 @@ class BackupTest : WholeApp() {
         shot("k7-link")
         rule.onNodeWithText("Koppeln").performClick()
         waitFor("Tablet")
+        // The history of this one would take long, and is not waited for.
+        tap("Neues Gerät koppeln")
+        until { test.seen.subscriptionCount.value > 0 }
+        test.seen.tryEmit(Look.Code("sgnl://linkdevice?slow"))
+        waitFor("Verlauf übertragen")
+        rule.onNodeWithText("Koppeln").performClick()
+        waitFor("Fotos und Dateien: 12 von 340")
+        shot("k8-linking")
+        // The word about the one before covers the button for a while.
+        rule.waitUntilDoesNotExist(hasText("Gerät gekoppelt"), LONG)
+        tap("Abbrechen")
+        waitFor("Das Gerät ist gekoppelt, aber der Verlauf")
+        waitFor("Laptop")
+    }
+
+    @Test fun theHistoryIsFetchedByLinkingOnceMore() {
+        settings("Konto")
+        waitFor("Koppelung aufheben")
+        shot("k9-account")
+        tap("Verlauf übertragen")
+        until { test.steps.subscriptionCount.value > 0 }
+        test.steps.tryEmit(LinkStep.Code("sgnl://linkdevice?uuid=x"))
+        waitFor("Gekoppelte Geräte")
+        shot("k9-link-again")
+        test.steps.tryEmit(LinkStep.Registering)
+        waitFor("Dieses Telefon wird")
+        test.steps.tryEmit(LinkStep.Linked)
+        waitFor("Darf Sotto verbunden bleiben")
+        tap("Später")
+        waitFor("Lesekreis")
     }
 
     private fun see(code: String) {

@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.serigalan.sotto.Page
 import com.serigalan.sotto.Parts
 import com.serigalan.sotto.activity
+import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.LinkStep
 import com.serigalan.sotto.ui.LinkScreen
 import com.serigalan.sotto.ui.LinkUi
@@ -28,11 +29,15 @@ import kotlinx.coroutines.launch
 /** The first page while the phone is not linked. */
 class WelcomePage(parts: Parts) : Page(parts) {
     @Composable
-    override fun Show() = WelcomeScreen(signedOut = false, { nav.open(LinkPage(parts)) }) { nav.open(LinkPage(parts, restore = true)) }
+    override fun Show() = WelcomeScreen({ nav.open(LinkPage(parts)) }) { nav.open(LinkPage(parts, restore = true)) }
 }
 
-/** Links the phone with an account: shows a code that the main device scans. After that a backup can be read, if that was the wish. */
+/**
+ * Links the phone with an account: shows a code that the main device scans. After that a backup can be read, if that was
+ * the wish. A phone that is linked already is so anew: only then the main device hands over its history once more.
+ */
 class LinkPage(parts: Parts, private val restore: Boolean = false) : Page(parts) {
+    private val linked = parts.signal.line.value != Line.SIGNED_OUT && nav.isLinked
     private val ui = MutableStateFlow<LinkUi>(LinkUi.Connecting)
     private var linking: Job? = null
     override val holds: Boolean get() = ui.value == LinkUi.Adding
@@ -44,7 +49,7 @@ class LinkPage(parts: Parts, private val restore: Boolean = false) : Page(parts)
     private fun begin() {
         linking?.cancel()
         linking = scope.launch {
-            parts.signal.linking.link(parts.words.text(R.string.device_name)).flowOn(Dispatchers.Default).collect { step ->
+            parts.linking.link(parts.words.text(R.string.device_name)).flowOn(Dispatchers.Default).collect { step ->
                 when (step) {
                     LinkStep.Connecting -> ui.value = LinkUi.Connecting
                     is LinkStep.Code -> ui.value = LinkUi.Code(step.url)
@@ -52,7 +57,7 @@ class LinkPage(parts: Parts, private val restore: Boolean = false) : Page(parts)
                     is LinkStep.Failed -> ui.value = LinkUi.Failed(parts.words.failed(step.why))
                     LinkStep.Linked -> {
                         ui.value = LinkUi.Connecting
-                        parts.start()
+                        parts.startAnew()
                         nav.reset(linked = true, then = if (!parts.app.power.free) StayConnectedPage(parts, restore) else if (restore) RestorePage(parts) else null)
                     }
                 }
@@ -63,7 +68,7 @@ class LinkPage(parts: Parts, private val restore: Boolean = false) : Page(parts)
     @Composable
     override fun Show() {
         val now by ui.collectAsStateWithLifecycle()
-        LinkScreen(now, { nav.back() }, ::begin)
+        LinkScreen(now, linked, { nav.back() }, ::begin)
     }
 }
 

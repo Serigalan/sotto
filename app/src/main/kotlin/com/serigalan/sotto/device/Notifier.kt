@@ -53,16 +53,19 @@ class Notifier(
             if (value != null) manager.cancel(TAG, value.toInt())
         }
 
-    private val arrivals = Channel<Long>(Channel.UNLIMITED)
+    /** Something new in a chat, and whether it is to be heard. */
+    private class Arrival(val chat: Long, val aloud: Boolean)
+
+    private val arrivals = Channel<Arrival>(Channel.UNLIMITED)
 
     init {
         scope.launch {
             while (true) {
                 // What arrives together, as after a time without a connection, is told of together.
-                val chats = linkedSetOf(arrivals.receive())
+                val all = arrayListOf(arrivals.receive())
                 delay(TOGETHER)
-                while (true) chats += arrivals.tryReceive().getOrNull() ?: break
-                for (chat in chats) show(chat, aloud = true)
+                while (true) all += arrivals.tryReceive().getOrNull() ?: break
+                for ((chat, news) in all.groupBy { it.chat }) show(chat, aloud = news.any { it.aloud })
             }
         }
     }
@@ -78,7 +81,8 @@ class Notifier(
             typing(row.chat, row.author, started = false)
             val late = (row.received_at - row.sent_at) / 1000
             if (late >= LATE) app.journal.note(Happened.LATE, late)
-            arrivals.send(row.chat)
+            // For a call that was missed the phone has rung already, unless that is not wanted.
+            arrivals.send(Arrival(row.chat, aloud = row.kind != MessageKind.EVENT))
         }
     }
 
@@ -115,6 +119,8 @@ class Notifier(
             Shown.NAME -> notification.setContentTitle(news.title).setContentText(count)
             Shown.NOTHING -> notification.setContentTitle(words.text(Texts.string.sotto)).setContentText(count)
         }
+        // As a part of a group whose summary alone would be heard, it makes no sound, however its channel is set.
+        if (!aloud) notification.setGroup(QUIET).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         manager.notify(TAG, chat.toInt(), notification.build())
         if (aloud) alerts.vibrateFor(news.kind, its)
     }
@@ -149,6 +155,7 @@ class Notifier(
 
     private companion object {
         const val TAG = "chat"
+        const val QUIET = "quiet"
         const val MOST = 12L
         const val WRITES = 15_000L
         const val TOGETHER = 400L

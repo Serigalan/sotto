@@ -3,7 +3,6 @@
 <resources>
     <string name="link_with_signal">Mit Signal koppeln</string>
     <string name="signal_on_kompakt">Signal-Nachrichten auf deinem Kompakt.</string>
-    <string name="was_signed_out">Signal kennt dieses Telefon nicht mehr. Bitte kopple es erneut.</string>
     <string name="joins_as_device">Sotto tritt deinem Signal-Konto als verknüpftes Gerät bei, wie Signal Desktop. Deine Signal-App funktioniert weiter.</string>
     <string name="no_account_yet">Noch kein Signal-Konto? Erstelle zuerst eines in der Signal-App.</string>
     <string name="not_by_signal">Sotto stammt nicht von Signal oder Mudita.</string>
