@@ -24,7 +24,8 @@ app ── ui ── kompakt-kit
 | `protos` | Signal's wire format, unchanged and under its own licence (AGPL-3.0). | |
 
 `./gradlew rules` checks these boundaries, that every file names its licence, and that no file grows beyond 500
-lines. `store`, `core` and `signal` run without Android, so their tests need neither a phone nor an emulator.
+lines. The release is shrunk by R8, which the tests do not see: what native code or reflection finds by its name has to be
+kept in `app/rules.pro`. `store`, `core` and `signal` run without Android, so their tests need neither a phone nor an emulator.
 
 ## How a message arrives
 
