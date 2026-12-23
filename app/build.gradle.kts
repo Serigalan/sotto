@@ -66,7 +66,11 @@ android {
     }
 
     packaging {
-        jniLibs { excludes += "**/libsignal_jni_testing.so" }
+        jniLibs {
+            excludes += "**/libsignal_jni_testing.so"
+            // A store would compress them on the way to the phone. Here the APK is loaded as it is, so it is done in it.
+            useLegacyPackaging = true
+        }
         // libsignal-client brings its libraries for desktop computers along.
         resources { excludes += setOf("libsignal_jni*.so", "libsignal_jni*.dylib", "signal_jni*.dll", "META-INF/{AL2.0,LGPL2.1}") }
     }
@@ -99,8 +103,8 @@ dependencies {
     testImplementation(libs.compose.ui.test)
 }
 
-/** Unstripped libraries make the APK six times as big without any warning, so its size is checked. */
-val mostMegabytes = 45
+/** Unstripped libraries make the APK several times as big without any warning, so its size is checked. */
+val mostMegabytes = 25
 
 /** The native code of these libraries finds classes, fields and methods by name. What R8 drops or renames is missing in a release only. */
 val foundByName = listOf("org.signal.libsignal.", "org.signal.ringrtc.", "org.webrtc.", "net.zetetic.database.")

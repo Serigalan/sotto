@@ -28,7 +28,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - name: Install what the build needs of the Android SDK
-        # The NDK strips Signal's libraries; without it the APK is six times as big, which fails the build.
+        # The NDK strips Signal's libraries; without it the APK is several times as big, which fails the build.
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "ndk;28.2.13676358" > /dev/null
       - name: Rules and tests
         run: ./gradlew rules :store:test :core:test :signal:test :ui:testDebugUnitTest :app:testDebugUnitTest --continue
