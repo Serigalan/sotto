@@ -84,6 +84,7 @@
     <string name="cannot_read">Diese Datei kann nicht gelesen werden</string>
     <string name="cannot_play">Diese Sprachnachricht lässt sich nicht abspielen</string>
     <string name="media_volume_zero">Die Medienlautstärke steht auf null</string>
+    <string name="turn_up">Lauter</string>
     <string name="no_picker">Auf diesem Telefon lassen sich keine Dateien wählen</string>
     <string name="no_map">Hier gibt es keine App, die eine Karte zeigt</string>
     <string name="no_phone_book">Hier gibt es kein Telefonbuch</string>

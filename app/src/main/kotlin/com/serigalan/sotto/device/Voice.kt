@@ -17,7 +17,6 @@ import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
-import com.serigalan.sotto.ui.R
 import java.io.FileDescriptor
 import java.io.FileInputStream
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Sound that lies in memory, since on the disk it is encrypted. */
 private class Sound(private val bytes: ByteArray) : MediaDataSource() {
@@ -51,13 +51,16 @@ fun lengthOf(sound: ByteArray): Long? = try {
     null
 }
 
+/** Why a voice note is not to be heard. */
+enum class Unheard { NO_VOLUME, BROKEN }
+
 /** Plays one voice note at a time, and the next one after it. All of it happens on the main thread. */
 class VoicePlayer(
     private val context: Context, private val scope: CoroutineScope,
     /** The speed that was chosen last, and where a new one is kept. */
     private val chosen: () -> Float, private val choose: (Float) -> Unit,
-    /** Says why there is nothing to hear. */
-    private val tell: (Int) -> Unit,
+    /** Is told why there is nothing to hear. */
+    private val unheard: (Unheard) -> Unit,
 ) {
     data class Playing(val file: Long, val at: Long, val length: Long, val speed: Float)
 
@@ -78,18 +81,18 @@ class VoicePlayer(
     fun play(file: Long, load: suspend (Long) -> ByteArray?, next: suspend (Long) -> Long?) {
         end()
         ticking = scope.launch(Dispatchers.Main) {
-            val speed = chosen()
-            val new = withContext(Dispatchers.IO) { load(file) }?.let { started(it, speed) }
-            if (new == null) {
-                tell(R.string.cannot_play)
-                return@launch stop()
-            }
+            val new = withContext(Dispatchers.IO) { load(file) }?.let(::ready) ?: return@launch broken()
             player = new
             var over = false
             new.setOnCompletionListener { over = true }
-            now.value = Playing(file, 0, new.duration.toLong(), speed)
-            // The control panel of the Kompakt sets the volume of the ringtone only, so this one is easily overlooked.
-            if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) tell(R.string.media_volume_zero)
+            now.value = Playing(file, 0, new.duration.toLong(), chosen())
+            if (volume == 0) {
+                // The Kompakt's control panel only has the volume of the ringtone, so this one is easily overlooked.
+                unheard(Unheard.NO_VOLUME)
+                // Not for ever, or it would begin out of the blue once music is turned up somewhere else.
+                withTimeoutOrNull(PATIENCE) { while (volume == 0) delay(200) } ?: return@launch stop()
+            }
+            if (!begin(new)) return@launch broken()
             while (!over) {
                 now.value = now.value?.copy(at = new.currentPosition.toLong())
                 // Once a second is enough to see it move, and as much as e-ink should have to do.
@@ -100,23 +103,45 @@ class VoicePlayer(
         }
     }
 
-    /** A player that is on its way with [sound]; null when it cannot be played. */
-    private fun started(sound: ByteArray, speed: Float): MediaPlayer? {
+    /** A player that could begin with [sound]; null when it cannot be played. */
+    private fun ready(sound: ByteArray): MediaPlayer? {
         val new = MediaPlayer()
-        return try {
+        val fine = works {
             new.setAudioAttributes(kind)
             new.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
             new.setDataSource(Sound(sound))
             new.prepare()
-            audio.requestAudioFocus(focus)
-            new.start()
-            new.playbackParams = PlaybackParams().setSpeed(speed)
-            new
-        } catch (e: Exception) {
-            Log.w("Voice", "cannot play", e)
-            new.release()
-            null
         }
+        if (!fine) new.release()
+        return new.takeIf { fine }
+    }
+
+    private fun begin(player: MediaPlayer): Boolean = works {
+        audio.requestAudioFocus(focus)
+        player.start()
+        val speed = now.value?.speed ?: 1f
+        if (speed != 1f) player.playbackParams = PlaybackParams().setSpeed(speed)
+    }
+
+    private fun works(what: () -> Unit): Boolean = try {
+        what()
+        true
+    } catch (e: Exception) {
+        Log.w("Voice", "cannot play", e)
+        false
+    }
+
+    private fun broken() {
+        stop()
+        unheard(Unheard.BROKEN)
+    }
+
+    private val volume get() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+
+    /** Makes voice notes louder, a third of what is possible at least, and lets Android show the volume. */
+    fun turnUp() {
+        val most = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, maxOf(volume + 1, most / 3).coerceAtMost(most), AudioManager.FLAG_SHOW_UI)
     }
 
     fun stop() {
@@ -141,9 +166,15 @@ class VoicePlayer(
     fun faster() {
         val before = now.value ?: return
         val speed = when (before.speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
-        player?.playbackParams = PlaybackParams().setSpeed(speed)
+        // One that still waits would begin with it.
+        player?.takeIf { it.isPlaying }?.playbackParams = PlaybackParams().setSpeed(speed)
         now.value = before.copy(speed = speed)
         choose(speed)
+    }
+
+    private companion object {
+        /** How long a voice note waits for the volume to be turned up. */
+        const val PATIENCE = 20_000L
     }
 }
 

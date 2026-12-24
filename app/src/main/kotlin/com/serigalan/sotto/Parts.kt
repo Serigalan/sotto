@@ -39,12 +39,14 @@ import com.serigalan.sotto.device.Notifier
 import com.serigalan.sotto.device.Outside
 import com.serigalan.sotto.device.PictureShelf
 import com.serigalan.sotto.device.PlaceFinder
+import com.serigalan.sotto.device.Unheard
 import com.serigalan.sotto.device.VoicePlayer
 import com.serigalan.sotto.device.VoiceRecorder
 import com.serigalan.sotto.signal.Signal
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
 import com.serigalan.sotto.store.Table
+import com.serigalan.sotto.ui.R
 import com.serigalan.sotto.words.ChatLines
 import com.serigalan.sotto.words.Words
 import com.serigalan.sotto.words.chatLines
@@ -116,10 +118,15 @@ open class Parts(val app: App, val store: Store) {
     val ringing = CallAlerts(app, this)
     val pictures = PictureShelf(store, media)
     val outside = Outside(app, media)
-    val player = VoicePlayer(app, scope, { choices.value.speed }, { speed -> scope.launch { store.write { this[Choices.SPEED] = speed } } }) { nav.say(words.text(it)) }
+    val player = VoicePlayer(app, scope, { choices.value.speed }, { speed -> scope.launch { store.write { this[Choices.SPEED] = speed } } }, ::unheard)
     val recorder = VoiceRecorder(app)
     val places = PlaceFinder(app)
     val nav = Nav(this)
+
+    private fun unheard(why: Unheard): Unit = when (why) {
+        Unheard.NO_VOLUME -> nav.say(words.text(R.string.media_volume_zero), words.text(R.string.turn_up)) { player.turnUp() }
+        Unheard.BROKEN -> nav.say(words.text(R.string.cannot_play))
+    }
 
     private val days = flow {
         while (true) {

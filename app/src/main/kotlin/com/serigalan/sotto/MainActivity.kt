@@ -43,7 +43,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** The only activity. What it shows belongs to [Nav] and stays when Android makes a new activity. */
 class MainActivity : ComponentActivity() {
     private val parts get() = (app.opening.value as? App.Opening.Done)?.parts
-    private val keys = PageKeys(this) { parts?.choices?.value?.keys ?: VolumeKeys.OFF }
+
+    /** The volume keys turn pages, but for a voice note, also one that still waits to be heard, they are for the volume. */
+    private val keys = PageKeys(this) { parts?.takeIf { it.player.playing.value == null }?.choices?.value?.keys ?: VolumeKeys.OFF }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val white = SystemBarStyle.light(Color.WHITE, Color.BLACK)
@@ -81,7 +83,7 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(page.id) { keys.hold() }
         val overlays = LocalOverlays.current
-        LaunchedEffect(nav) { nav.said.collect { overlays.tell(it) } }
+        LaunchedEffect(nav) { nav.said.collect { overlays.tell(it.text, it.action, onAction = it.act) } }
     }
 
     /** The call that goes on while something else is on the display. */

@@ -84,6 +84,7 @@
     <string name="cannot_read">This file cannot be read</string>
     <string name="cannot_play">This voice note cannot be played</string>
     <string name="media_volume_zero">The media volume is at zero</string>
+    <string name="turn_up">Turn up</string>
     <string name="no_picker">This phone cannot choose files</string>
     <string name="no_map">There is no app here that shows a map</string>
     <string name="no_phone_book">There is no phone book here</string>

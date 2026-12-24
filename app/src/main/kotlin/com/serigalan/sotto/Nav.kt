@@ -111,13 +111,16 @@ class Nav(private val parts: Parts) {
         }
     }
 
-    private val news = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** A short message, and what can be done about it if there is an [action]. */
+    class News(val text: String, val action: String?, val act: () -> Unit)
+
+    private val news = MutableSharedFlow<News>(extraBufferCapacity = 4)
 
     /** Short messages for the foot of the screen, whichever page is there by then. */
-    val said: SharedFlow<String> = news
+    val said: SharedFlow<News> = news
 
-    fun say(text: String) {
-        news.tryEmit(text)
+    fun say(text: String, action: String? = null, act: () -> Unit = {}) {
+        news.tryEmit(News(text, action, act))
     }
 
     /** Opens a chat right above the list, whatever led to it: a notification, or a few pages that are done with. */
