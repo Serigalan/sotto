@@ -3,19 +3,23 @@ package com.serigalan.sotto.device
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.media.PlaybackParams
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
+import com.serigalan.sotto.ui.R
 import java.io.FileDescriptor
 import java.io.FileInputStream
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,6 +56,8 @@ class VoicePlayer(
     private val context: Context, private val scope: CoroutineScope,
     /** The speed that was chosen last, and where a new one is kept. */
     private val chosen: () -> Float, private val choose: (Float) -> Unit,
+    /** Says why there is nothing to hear. */
+    private val tell: (Int) -> Unit,
 ) {
     data class Playing(val file: Long, val at: Long, val length: Long, val speed: Float)
 
@@ -60,41 +66,66 @@ class VoicePlayer(
     private var player: MediaPlayer? = null
     private var ticking: Job? = null
 
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val kind = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
+    /** Music pauses for a voice note, and a voice note ends when something else is to be heard, such as a call. */
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(kind)
+        .setOnAudioFocusChangeListener({ if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) stop() }, Handler(Looper.getMainLooper()))
+        .build()
+
     /** Plays [file], whose sound [load] brings. At its end [next] says what follows. */
     fun play(file: Long, load: suspend (Long) -> ByteArray?, next: suspend (Long) -> Long?) {
-        stop()
+        end()
         ticking = scope.launch(Dispatchers.Main) {
-            val sound = withContext(Dispatchers.IO) { load(file) } ?: return@launch
-            val new = MediaPlayer()
             val speed = chosen()
-            try {
-                new.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                new.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
-                new.setDataSource(Sound(sound))
-                new.prepare()
-                new.start()
-                new.playbackParams = PlaybackParams().setSpeed(speed)
-            } catch (e: IOException) {
-                Log.w("Voice", "cannot play", e)
-                new.release()
-                return@launch
+            val new = withContext(Dispatchers.IO) { load(file) }?.let { started(it, speed) }
+            if (new == null) {
+                tell(R.string.cannot_play)
+                return@launch stop()
             }
             player = new
             var over = false
             new.setOnCompletionListener { over = true }
             now.value = Playing(file, 0, new.duration.toLong(), speed)
+            // The control panel of the Kompakt sets the volume of the ringtone only, so this one is easily overlooked.
+            if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) tell(R.string.media_volume_zero)
             while (!over) {
                 now.value = now.value?.copy(at = new.currentPosition.toLong())
                 // Once a second is enough to see it move, and as much as e-ink should have to do.
                 delay(if (new.duration - new.currentPosition < 1000) 150 else 1000)
             }
             val following = next(file)
-            stop()
-            if (following != null) play(following, load, next)
+            if (following != null) play(following, load, next) else stop()
+        }
+    }
+
+    /** A player that is on its way with [sound]; null when it cannot be played. */
+    private fun started(sound: ByteArray, speed: Float): MediaPlayer? {
+        val new = MediaPlayer()
+        return try {
+            new.setAudioAttributes(kind)
+            new.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
+            new.setDataSource(Sound(sound))
+            new.prepare()
+            audio.requestAudioFocus(focus)
+            new.start()
+            new.playbackParams = PlaybackParams().setSpeed(speed)
+            new
+        } catch (e: Exception) {
+            Log.w("Voice", "cannot play", e)
+            new.release()
+            null
         }
     }
 
     fun stop() {
+        end()
+        audio.abandonAudioFocusRequest(focus)
+    }
+
+    /** Ends what plays now, without giving the sound away yet, since another voice note may follow. */
+    private fun end() {
         val old = player
         player = null
         now.value = null

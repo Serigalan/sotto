@@ -116,7 +116,7 @@ open class Parts(val app: App, val store: Store) {
     val ringing = CallAlerts(app, this)
     val pictures = PictureShelf(store, media)
     val outside = Outside(app, media)
-    val player = VoicePlayer(app, scope, { choices.value.speed }) { speed -> scope.launch { store.write { this[Choices.SPEED] = speed } } }
+    val player = VoicePlayer(app, scope, { choices.value.speed }, { speed -> scope.launch { store.write { this[Choices.SPEED] = speed } } }) { nav.say(words.text(it)) }
     val recorder = VoiceRecorder(app)
     val places = PlaceFinder(app)
     val nav = Nav(this)
