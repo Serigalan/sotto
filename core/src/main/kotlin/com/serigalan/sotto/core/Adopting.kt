@@ -5,6 +5,7 @@ import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.GroupNews
 import com.serigalan.sotto.model.Role
 import com.serigalan.sotto.model.Standing
+import com.serigalan.sotto.store.Chat
 import com.serigalan.sotto.store.SottoDb
 
 /** A contact as the account keeps it for all its devices. */
@@ -147,20 +148,32 @@ class GroupState(
     val members: List<GroupMember>,
 )
 
-class GroupMember(val aci: String?, val pni: String?, val role: Role, val profileKey: Bytes? = null, val addedBy: String? = null, val at: Long = 0)
+class GroupMember(
+    val aci: String?, val pni: String?, val role: Role, val profileKey: Bytes? = null, val addedBy: String? = null, val at: Long = 0,
+    /** The revision with which a member came in. */
+    val since: Long = 0,
+)
+
+/** What a message tells of a group: [by] changed it, and that led to [revision]. */
+class Told(val by: Long, val revision: Long)
 
 /**
- * Takes over the state of a group and notes in its chat what is new. [by] is who changed it, if that is known, or who
- * brought us into it the first time; of all else nothing is noted then, since everything is new.
+ * Takes over the state of a group and notes in its chat what is new, as far as that can be said with what was [told].
+ * Returns the event which says that someone brought us in, since that is worth a notification.
  */
-fun SottoDb.adopt(id: String, state: GroupState, by: Long?, now: Long) {
+fun SottoDb.adopt(id: String, state: GroupState, told: Told?, now: Long): Long? {
     val old = grpQueries.byId(id).executeAsOne()
-    if (old.revision >= state.revision) return
+    val chat = chatQueries.byGroup(id).executeAsOneOrNull()
+    val own = state.members.filter { it.aci == this[Account.ACI] || (it.pni != null && it.pni == this[Account.PNI]) }
+    // The account may have told of a group before the message does that brought us into it.
+    if (old.revision == state.revision && chat?.active_at == 0L) return comeInto(chat, old.standing, own, told, now)
+    if (old.revision >= state.revision) return null
     val before = grpQueries.members(id).executeAsList().associate { it.person to it.role }
     val me = self
+    val by = told?.by?.takeIf { it == me || told.revision == old.revision + 1 }
     val after = LinkedHashMap<Long, GroupMember>()
     for (member in state.members) {
-        val person = if (member.aci == this[Account.ACI] || (member.pni != null && member.pni == this[Account.PNI])) me else person(member.aci, member.pni)
+        val person = if (member in own) me else person(member.aci, member.pni)
         member.profileKey?.let { if (person != me && learnProfileKey(person, it)) todo(Work.ReadProfile(person), now, once = true) }
         // Someone can be invited by the number and be in with the account; being in counts.
         if (after[person]?.role?.isIn != true) after[person] = member
@@ -179,15 +192,10 @@ fun SottoDb.adopt(id: String, state: GroupState, by: Long?, now: Long) {
     )
     grpQueries.clearMembers(id)
     for ((person, member) in after) grpQueries.putMember(id, person, member.role, member.addedBy?.let { person(it) }, member.at)
-    val chat = chatQueries.byGroup(id).executeAsOneOrNull() ?: return
+    if (chat == null) return null
     if (old.revision < 0) {
         if (chat.timer != state.timer) chatQueries.setTimer(state.timer, chat.timer_version, chat.id)
-        // Someone put us into it just now, or it was made on another device of ours. Otherwise it is only new to this phone.
-        if (by == me) chatQueries.touch(now, chat.id)
-        else if (by != null && (standing.isIn || standing == Standing.INVITED)) {
-            addEvent(chat.id, by, Event.Group(if (standing.isIn) GroupNews.ADDED else GroupNews.INVITED, by, listOf(me)), now, now, unread = true)
-        }
-        return
+        return comeInto(chat, standing, own, told, now)
     }
     // Whoever left must not read what is written from now on: the group gets a new key of ours.
     val left = before.filter { it.value.isIn && after[it.key]?.role?.isIn != true }.keys
@@ -197,9 +205,11 @@ fun SottoDb.adopt(id: String, state: GroupState, by: Long?, now: Long) {
     fun note(what: GroupNews, people: Collection<Long>, text: String? = null) { news += Event.Group(what, by, people.toList(), text) }
     if (old.title != state.title) note(GroupNews.NAMED, emptyList(), state.title)
     if (old.about != state.about) note(GroupNews.DESCRIBED, emptyList())
-    val alone = joined.filter { it == by || by == null }
+    // Of several changes at once it is only known who made the last one.
+    fun adder(person: Long) = by ?: told?.by?.takeIf { after.getValue(person).since == told.revision }
+    val (added, alone) = joined.partition { adder(it) != null && adder(it) != it }
     if (alone.isNotEmpty()) note(GroupNews.JOINED, alone)
-    if (joined.size > alone.size) note(GroupNews.ADDED, joined - alone.toSet())
+    if ((added - me).isNotEmpty()) note(GroupNews.ADDED, added - me)
     val went = left.filter { it == by || by == null }
     if (went.isNotEmpty()) note(GroupNews.LEFT, went)
     if (left.size > went.size) note(GroupNews.REMOVED, left - went.toSet())
@@ -215,4 +225,31 @@ fun SottoDb.adopt(id: String, state: GroupState, by: Long?, now: Long) {
     }
     // Events of one change come one after the other.
     news.forEachIndexed { i, event -> addEvent(chat.id, by ?: me, event, now + i, now) }
+    return when {
+        me in added -> weAre(GroupNews.ADDED, chat, adder(me)!!, now + news.size)
+        standing == Standing.INVITED && before[me] != Role.INVITED -> mine?.addedBy?.let { person(it) }?.let { weAre(GroupNews.INVITED, chat, it, now + news.size) }
+        else -> null
+    }
+}
+
+/** Someone brought us into a group, which is as good as a message from them. */
+private fun SottoDb.weAre(what: GroupNews, chat: Chat, by: Long, now: Long): Long = addEvent(chat.id, by, Event.Group(what, by, listOf(self)), now, now, unread = true)
+
+/**
+ * The chat of a group that was not in the list yet appears there when someone brought us in or changes something.
+ * Without a message about that the group is only new to this phone, and comes into the list with what is written in it.
+ */
+private fun SottoDb.comeInto(chat: Chat, standing: Standing, own: List<GroupMember>, told: Told?, now: Long): Long? {
+    if (told == null) return null
+    if (told.by == self) {
+        // It was made or entered on another device of ours, or here.
+        chatQueries.touch(now, chat.id)
+        return null
+    }
+    if (standing == Standing.INVITED) return weAre(GroupNews.INVITED, chat, own.firstNotNullOfOrNull { it.addedBy }?.let { person(it) } ?: told.by, now)
+    if (!standing.isIn) return null
+    if (own.any { it.role.isIn && it.since == told.revision }) return weAre(GroupNews.ADDED, chat, told.by, now)
+    // We have been in it for longer, and what changed cannot be said, since it is not known how it was before.
+    addEvent(chat.id, told.by, Event.Group(GroupNews.UPDATED, told.by), now, now)
+    return null
 }

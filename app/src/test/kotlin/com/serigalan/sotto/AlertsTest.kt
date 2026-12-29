@@ -11,6 +11,7 @@ import com.serigalan.sotto.core.addEvent
 import com.serigalan.sotto.core.chatWith
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.core.person
+import com.serigalan.sotto.core.self
 import com.serigalan.sotto.core.set
 import com.serigalan.sotto.device.Channels
 import com.serigalan.sotto.device.Pulses
@@ -19,6 +20,7 @@ import com.serigalan.sotto.device.pulses
 import com.serigalan.sotto.model.CallResult
 import com.serigalan.sotto.model.Details
 import com.serigalan.sotto.model.Event
+import com.serigalan.sotto.model.GroupNews
 import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.model.MessageState
 import com.serigalan.sotto.store.SottoDb
@@ -117,6 +119,20 @@ class AlertsTest {
         }
         manager.cancelAll()
         assertEquals(Notification.GROUP_ALERT_ALL, shownFor("Ruf bitte zurück")?.groupAlertBehavior)
+    }
+
+    @Test fun beingAddedToAGroupIsToldOfLikeAMessage() {
+        choose(NotifyUi())
+        runBlocking { parts.store.write { AlertKeys(NotifyKind.GROUP_MESSAGES).write(this, NotifyUi()) } }
+        val now = app.clock.now()
+        for ((what, text) in listOf(GroupNews.ADDED to "Ada Lovelace hat dich hinzugefügt", GroupNews.INVITED to "Ada Lovelace hat dich eingeladen")) {
+            shownFor { ada -> addEvent(chatWith(ada), ada, Event.Group(what, ada, listOf(self)), now, now, unread = true) }.let {
+                assertEquals(text, it?.text())
+                assertEquals(Notification.GROUP_ALERT_ALL, it?.groupAlertBehavior)
+            }
+            manager.cancelAll()
+            runBlocking { parts.store.write { messageQueries.unreadIn(chatWith(person(TestApp.ADA))).executeAsList().forEach { messageQueries.setRead(now, it.id) } } }
+        }
     }
 
     @Test fun whoeverWasSignedOutIsToldSoAfterARestartToo() {

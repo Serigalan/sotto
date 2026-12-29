@@ -14,6 +14,7 @@ import com.serigalan.sotto.core.Calling
 import com.serigalan.sotto.core.LONG_TEXT
 import com.serigalan.sotto.core.Notices
 import com.serigalan.sotto.core.Sender
+import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.MessageKind
 import com.serigalan.sotto.store.SottoDb
 import com.serigalan.sotto.store.Store
@@ -82,7 +83,7 @@ class Notifier(
             val late = (row.received_at - row.sent_at) / 1000
             if (late >= LATE) app.journal.note(Happened.LATE, late)
             // For a call that was missed the phone has rung already, unless that is not wanted.
-            arrivals.send(Arrival(row.chat, aloud = row.kind != MessageKind.EVENT))
+            arrivals.send(Arrival(row.chat, aloud = row.details.event !is Event.Call))
         }
     }
 

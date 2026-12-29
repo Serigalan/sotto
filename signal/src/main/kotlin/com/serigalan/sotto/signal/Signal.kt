@@ -14,6 +14,7 @@ import com.serigalan.sotto.core.Line
 import com.serigalan.sotto.core.Linking
 import com.serigalan.sotto.core.MainResult
 import com.serigalan.sotto.core.MediaFiles
+import com.serigalan.sotto.core.Notices
 import com.serigalan.sotto.core.Opener
 import com.serigalan.sotto.core.Outcome
 import com.serigalan.sotto.core.Post
@@ -44,7 +45,7 @@ import org.signal.libsignal.net.UnauthenticatedChatConnection
  *
  * @param folder for files that are only needed for a while.
  */
-class Signal(private val store: Store, media: MediaFiles, private val clock: Clock, power: Power, version: String, folder: File) {
+class Signal(private val store: Store, media: MediaFiles, private val clock: Clock, power: Power, notices: Notices, version: String, folder: File) {
     private val network by lazy { Network(Network.Environment.PRODUCTION, Servers.userAgent(version), emptyMap(), Network.BuildVariant.PRODUCTION) }
     private val dialer = object : Dialer {
         override suspend fun asOurselves(listener: ChatConnectionListener): AuthenticatedChatConnection {
@@ -73,7 +74,7 @@ class Signal(private val store: Store, media: MediaFiles, private val clock: Clo
     private val keeper = KeyKeeper(service, store, clock)
     private val profiles = Profiles(service, store, clock)
     private val storage = AccountStorage(service, http, store, clock)
-    private val server = GroupServer(service, http, store, clock)
+    private val server = GroupServer(service, http, store, clock, arrived = notices::arrived)
     private val files = Files(http)
     private val restorer = Restorer(store, clock, power) { worked() }
     private val old = History(service, files, restorer, store, clock, folder)
@@ -155,7 +156,7 @@ class Signal(private val store: Store, media: MediaFiles, private val clock: Clo
         is Work.ReadProfile -> outcome(profiles.read(work.person))
         Work.ReadStorage -> outcome(storage.read()).also { profiles.refresh() }
         Work.WriteStorage -> outcome(storage.write())
-        is Work.ReadGroup -> outcome(server.read(work.group, work.by))
+        is Work.ReadGroup -> outcome(server.read(work.group, work.told))
         Work.ReadHistory -> old.run()
         is Work.LoadFile -> outcome(loader.load(work.attachment))
         Work.TellContacts -> others.tellContacts(clock.now())

@@ -39,11 +39,13 @@
     <string name="group_named">Die Gruppe heißt jetzt „%1$s“</string>
     <string name="group_described">Die Gruppenbeschreibung wurde geändert</string>
     <string name="group_added">%1$s hinzugefügt</string>
+    <string name="group_added_you">%1$s hat dich hinzugefügt</string>
     <string name="group_joined">%1$s beigetreten</string>
     <string name="group_left">%1$s hat die Gruppe verlassen</string>
     <string name="group_you_left">Du hast die Gruppe verlassen</string>
     <string name="group_removed">%1$s entfernt</string>
     <string name="group_invited">%1$s eingeladen</string>
+    <string name="group_invited_you">%1$s hat dich eingeladen</string>
     <string name="group_asked">%1$s möchte beitreten</string>
     <string name="group_made_admin">%1$s ist jetzt Admin</string>
     <string name="group_no_admin">%1$s ist kein Admin mehr</string>

@@ -102,6 +102,12 @@ class Words(private val context: Context, now: () -> Long) {
 
     private fun group(event: Event.Group, names: Names): String {
         val people = event.people.joinToString(", ", transform = names::of).ifEmpty { text(R.string.unknown) }
+        val by = event.by
+        if (by != null && by != names.self && event.people == listOf(names.self)) when (event.what) {
+            GroupNews.ADDED -> return text(R.string.group_added_you, names.of(by))
+            GroupNews.INVITED -> return text(R.string.group_invited_you, names.of(by))
+            else -> Unit
+        }
         return when (event.what) {
             GroupNews.CREATED -> text(R.string.group_created)
             GroupNews.NAMED -> text(R.string.group_named, event.text.orEmpty())

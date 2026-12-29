@@ -3,6 +3,7 @@ package com.serigalan.sotto.signal
 
 import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Clock
+import com.serigalan.sotto.core.Told
 import com.serigalan.sotto.core.adopt
 import com.serigalan.sotto.core.get
 import com.serigalan.sotto.model.Standing
@@ -47,6 +48,8 @@ internal class GroupServer(
     private val service: Service, private val http: Http, private val store: Store, private val clock: Clock,
     val parameters: ServerPublicParams = Servers.groups, private val base: String = Servers.STORAGE,
     private val generic: GenericServerPublicParams = Servers.generic,
+    /** Is told of an event worth a notification: someone brought us into a group. */
+    private val arrived: (Long) -> Unit = {},
 ) {
     private val lock = Mutex()
 
@@ -63,8 +66,9 @@ internal class GroupServer(
     suspend fun secretOf(id: String): GroupSecretParams? =
         store.read { grpQueries.byId(id).executeAsOneOrNull()?.master_key }?.let { GroupSecretParams.deriveFromMasterKey(GroupMasterKey(it)) }
 
-    /** Reads a group and notes what is new in its chat. */
-    suspend fun read(id: String, by: Long?): Reply<Unit> {
+    /** Reads a group and notes what is new in its chat; [told] is what a message said of it. */
+    suspend fun read(id: String, told: Told? = null): Reply<Unit> {
+        if (told != null && isKnown(id, told.revision)) return Reply.Ok(Unit)
         val secret = secretOf(id) ?: return Reply.Ok(Unit)
         val reply = get(secret)
         if (reply is Reply.No && (reply.status == 403 || reply.status == 404)) {
@@ -75,19 +79,24 @@ internal class GroupServer(
         val group = answer.group ?: return Reply.No(0, "no group")
         val state = GroupReader(secret).read(group)
         val word = answer.group_send_endorsements_response.takeIf { it.size > 0 }?.let { Endorsements.of(it.toByteArray(), group, self(), secret, parameters, clock.now()) }
-        store.write {
-            adopt(id, state, by, clock.now())
+        val news = store.write {
             grpQueries.setEndorsements(word?.write(), word?.until ?: 0, id)
+            adopt(id, state, told, clock.now())
         }
+        if (news != null) arrived(news)
         return Reply.Ok(Unit)
     }
+
+    /** Several changes in a row are read with the first of them. */
+    private suspend fun isKnown(id: String, revision: Long) =
+        store.read { grpQueries.byId(id).executeAsOne().revision >= revision && (chatQueries.byGroup(id).executeAsOneOrNull()?.active_at ?: 0) > 0 }
 
     private suspend fun self() = ServiceId.Aci.parseFromString(store.read { this[Account.ACI]!! })
 
     /** The server's word about the members of a group, fetched anew when it is about to run out. */
     suspend fun endorsements(id: String): Endorsements? {
         kept(id)?.let { return it }
-        return if (read(id, null) is Reply.Ok) kept(id) else null
+        return if (read(id) is Reply.Ok) kept(id) else null
     }
 
     private suspend fun kept(id: String): Endorsements? = store.read { grpQueries.byId(id).executeAsOneOrNull() }

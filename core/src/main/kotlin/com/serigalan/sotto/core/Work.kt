@@ -72,7 +72,8 @@ sealed interface Work {
 
     @Serializable
     @SerialName("group")
-    data class ReadGroup(val group: String, /** Whoever's message told of the change. */ val by: Long? = null) : Work {
+    data class ReadGroup(val group: String, /** Whose message told of a change, and what revision that led to. */ val by: Long? = null, val revision: Long? = null) : Work {
+        val told get() = if (by != null && revision != null) Told(by, revision) else null
         override val kind get() = JobKind.READ_GROUP
         override val lane get() = "group:$group"
     }

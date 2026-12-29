@@ -85,7 +85,7 @@ internal class FilingSync(private val db: SottoDb, private val now: Long, privat
     private fun message(mark: Mark) = messages.named(db.person(mark.author), mark.sentAt).executeAsOneOrNull()
 
     private fun sent(copy: SentCopy) {
-        val said = filing.place(copy.content.group, db.self, copy.sentAt, copy) ?: return
+        val said = filing.place(copy.content, db.self, copy.sentAt, copy) ?: return
         val known = messages.named(db.self, copy.sentAt).executeAsOneOrNull()
         if (known != null && copy.content is Written) {
             // Tells about more people it reached.

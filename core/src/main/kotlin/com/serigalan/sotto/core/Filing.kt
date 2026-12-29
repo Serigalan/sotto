@@ -34,7 +34,7 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
         if (letter.profileKey != null && letter.from.aci != own && db.learnProfileKey(author, letter.profileKey)) todo(Work.ReadProfile(author))
         when (content) {
             is ChatContent -> {
-                val said = place(content.group, author, letter.sentAt) ?: return
+                val said = place(content, author, letter.sentAt) ?: return
                 fileChat(said, content)
                 if (content is Written || content is Edited) receipt(letter, author, said)
             }
@@ -50,7 +50,8 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
     }
 
     /** The chat something belongs to; null when it is not to be filed at all. */
-    fun place(group: GroupRef?, author: Long, sentAt: Long, copy: SentCopy? = null): Said? {
+    fun place(content: ChatContent, author: Long, sentAt: Long, copy: SentCopy? = null): Said? {
+        val group = content.group
         if (group == null) {
             val with = if (copy != null) db.personAt(copy.to ?: return null) else author
             val chat = db.chatWith(with)
@@ -74,8 +75,10 @@ internal class Filing(private val db: SottoDb, private val now: Long, private va
             if (db[Choice.BLOCK_UNKNOWN] == true) return null
             chats.setRequest(true, chat)
         }
-        if (row.revision < group.revision || row.standing == Standing.UNKNOWN) {
-            todo(Work.ReadGroup(group.id, author.takeIf { new || (row.revision >= 0 && group.revision == row.revision + 1) }))
+        val changed = content is GroupChanged
+        // A change can be the one that brought us in, also when our account has told of the group before.
+        if (row.revision < group.revision || row.standing == Standing.UNKNOWN || (changed && chats.byId(chat).executeAsOne().active_at == 0L)) {
+            todo(if (changed) Work.ReadGroup(group.id, author, group.revision) else Work.ReadGroup(group.id))
         } else if (copy == null && db.grpQueries.roleOf(group.id, author).executeAsOneOrNull() !in setOf(Role.MEMBER, Role.ADMIN)) return null
         return Said(chat, author, sentAt, group.id, copy)
     }

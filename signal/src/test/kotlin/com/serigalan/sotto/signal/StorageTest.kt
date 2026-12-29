@@ -5,6 +5,7 @@ import com.serigalan.sotto.core.Account
 import com.serigalan.sotto.core.Choice
 import com.serigalan.sotto.core.GroupMember
 import com.serigalan.sotto.core.GroupState
+import com.serigalan.sotto.core.Told
 import com.serigalan.sotto.core.adopt
 import com.serigalan.sotto.core.chatOf
 import com.serigalan.sotto.core.get
@@ -186,7 +187,7 @@ class StorageTest {
             adopt(ref.id, state(1, "Lesekreis", phone.aci to Role.MEMBER, ben to Role.ADMIN), null, 10)
             assertTrue(messageQueries.newest(chat, 10).executeAsList().isEmpty())
             val by = person(ben)
-            adopt(ref.id, state(2, "Buchclub", phone.aci to Role.MEMBER, ben to Role.ADMIN, cem to Role.MEMBER), by, 20)
+            adopt(ref.id, state(2, "Buchclub", phone.aci to Role.MEMBER, ben to Role.ADMIN, cem to Role.MEMBER), Told(by, 2), 20)
             val news = messageQueries.newest(chat, 10).executeAsList().reversed().map { it.details.event as Event.Group }
             assertEquals(listOf(GroupNews.NAMED, GroupNews.ADDED), news.map { it.what })
             assertEquals("Buchclub", news[0].text)
@@ -194,7 +195,7 @@ class StorageTest {
             // An older state changes nothing any more.
             adopt(ref.id, state(1, "Lesekreis", phone.aci to Role.MEMBER), null, 30)
             assertEquals("Buchclub", grpQueries.byId(ref.id).executeAsOne().title)
-            adopt(ref.id, state(3, "Buchclub", ben to Role.ADMIN, cem to Role.MEMBER), by, 40)
+            adopt(ref.id, state(3, "Buchclub", ben to Role.ADMIN, cem to Role.MEMBER), Told(by, 3), 40)
             assertEquals(Standing.GONE, grpQueries.byId(ref.id).executeAsOne().standing)
             assertFalse(chatQueries.byGroup(ref.id).executeAsOne().active_at == 0L)
         }

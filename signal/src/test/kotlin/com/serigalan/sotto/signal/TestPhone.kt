@@ -72,14 +72,14 @@ internal class TestPhone(private val test: TestScope, private val server: FakeSi
     private val folder = java.nio.file.Files.createTempDirectory("phone").toFile()
     val media = MediaFiles(File(folder, "media"))
     val loader = Loader(service, Files(Http("test", OkHttpClient())) { server.files.address }, media, store, clock, File(folder, "work"))
-    private val groupServer = GroupServer(service, Http("test", OkHttpClient()), store, clock, server.groups.parameters, server.groups.address, server.groups.generic.publicParams)
+    private val groupServer = GroupServer(service, Http("test", OkHttpClient()), store, clock, server.groups.parameters, server.groups.address, server.groups.generic.publicParams, notices::arrived)
     val post = PostOffice(service, store, Certificate(service, store, clock), clock, groupServer.takeIf { server.crowds })
     val engine = Engine(
         store, media, EnvelopeOpener(clock, server.validator), post,
         loader, clock, power, MutableStateFlow(true), notices, elsewhere = { work ->
             when (work) {
                 is Work.LoadFile -> loader.load(work.attachment)
-                is Work.ReadGroup -> groupServer.read(work.group, work.by)
+                is Work.ReadGroup -> groupServer.read(work.group, work.told)
                 Work.KeepKeys -> keeper.check()
                 is Work.TellContacts, is Work.TellProfile -> asked += work
                 else -> Unit

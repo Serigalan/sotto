@@ -188,7 +188,7 @@ internal class FakeGroups(private val clock: Clock) {
         val promoted = a.promoteMembersPendingProfileKey.map { shown(Member(role = Member.Role.DEFAULT, presentation = it.presentation), params, a.version) }
         // Whoever was invited by number comes with the account, and the number is no longer waited for.
         val byNumber = a.promote_members_pending_pni_aci_profile_key.map { shown(Member(role = Member.Role.DEFAULT, presentation = it.presentation), params, a.version) }
-        val letIn = a.promoteMembersPendingAdminApproval.map { p -> g.membersPendingAdminApproval.first { it.userId == p.userId }.let { Member(it.userId, p.role, it.profileKey) } }
+        val letIn = a.promoteMembersPendingAdminApproval.map { p -> g.membersPendingAdminApproval.first { it.userId == p.userId }.let { Member(it.userId, p.role, it.profileKey, joinedAtVersion = a.version) } }
         val gone = a.deleteMembers.map { it.deletedUserId }
         val access = g.accessControl!!
         return g.copy(

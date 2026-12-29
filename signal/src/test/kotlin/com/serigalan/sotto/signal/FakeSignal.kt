@@ -45,8 +45,19 @@ internal class FakeSignal(private val clock: Clock) {
         var lastResort: KyberPreKeyRecord? = null
     }
 
-    class Device(val number: Int, val registration: Int, val deliver: suspend (ByteArray, Long) -> Unit) {
+    class Device(val number: Int, val registration: Int, private val receive: suspend (ByteArray, Long) -> Unit) {
         val keys = ServiceId.Kind.entries.associateWith { Keys() }
+
+        /** Without a connection; what comes meanwhile waits for it. */
+        var away = false
+        private val waiting = ArrayDeque<Pair<ByteArray, Long>>()
+
+        suspend fun deliver(envelope: ByteArray, at: Long) = if (away) waiting += envelope to at else receive(envelope, at)
+
+        suspend fun comeBack() {
+            away = false
+            while (waiting.isNotEmpty()) waiting.removeFirst().let { (envelope, at) -> receive(envelope, at) }
+        }
 
         /** As it was given when it was linked; only the account can read it. */
         var name: ByteArray? = null

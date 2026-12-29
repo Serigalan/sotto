@@ -11,6 +11,7 @@ import com.serigalan.sotto.core.GroupLinkResult
 import com.serigalan.sotto.core.GroupPreview
 import com.serigalan.sotto.core.GroupRef
 import com.serigalan.sotto.core.GroupResult
+import com.serigalan.sotto.core.Told
 import com.serigalan.sotto.core.Work
 import com.serigalan.sotto.core.addEvent
 import com.serigalan.sotto.core.adopt
@@ -120,7 +121,7 @@ internal class GroupEditor(private val service: Service, private val groups: Gro
     /** Takes over the new state here, and tells everyone it concerns, those included who are no longer in the group. */
     private suspend fun finish(id: String, revision: Int, change: GroupChange?) {
         val before = concerned(id)
-        if (groups.read(id, store.read { self }) is Reply.No) {
+        if (groups.read(id, Told(store.read { self }, revision.toLong())) is Reply.No) {
             // We are out of it, but whoever hears from us has to know that there is something new to read.
             store.write { grpQueries.setRevision(revision.toLong(), id) }
         }

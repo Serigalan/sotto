@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.serigalan.sotto.signal
 
+import com.serigalan.sotto.core.Bytes
 import com.serigalan.sotto.core.FindResult
 import com.serigalan.sotto.core.GroupEdit
 import com.serigalan.sotto.core.GroupLinkResult
+import com.serigalan.sotto.core.GroupRef
 import com.serigalan.sotto.core.GroupResult
+import com.serigalan.sotto.core.KnownGroup
 import com.serigalan.sotto.core.Wanted
+import com.serigalan.sotto.core.adopt
 import com.serigalan.sotto.model.Event
 import com.serigalan.sotto.model.GroupNews
 import com.serigalan.sotto.model.MessageState
@@ -153,6 +157,45 @@ class GroupTest {
             ada.groups.edit(id, GroupEdit.NewLink)
             assertEquals(GroupLinkResult.Not.NOT_ACTIVE, TestPhone.account(this@runTest, server).groups.look(link))
             assertEquals(GroupLinkResult.Not.NO_LINK, dora.groups.look("https://signal.group/#abc"))
+        }
+    }
+
+    @Test fun whoeverIsAddedSeesTheGroupAtOnceAndIsTold() = runTest {
+        val server = server()
+        with(three(server)) {
+            suspend fun TestPhone.byWhom() = messages(store.read { chatQueries.byGroup(this@with.id).executeAsOne().id }).map { it.details.event as Event.Group }.map { it.what to it.by }
+            assertEquals(listOf(GroupNews.ADDED to ben.person(ada)), ben.byWhom())
+            assertEquals(1L, ben.store.read { chatQueries.overview().executeAsList().first { it.grp == id }.unread })
+            assertEquals(1, ben.told.count { it == "arrived" })
+
+            // Dora's phone has no connection for a while, in which she is added and the group gets another name.
+            val dora = TestPhone.account(this@runTest, server)
+            ada.chat(dora)
+            dora.chat(ada)
+            val phone = dora.account.devices.getValue(1).apply { away = true }
+            assertEquals(GroupResult.DONE, ada.groups.edit(id, GroupEdit.Add(listOf(ada.person(dora)))))
+            assertEquals(GroupResult.DONE, ada.groups.edit(id, GroupEdit.Rename("Buchclub")))
+            until("the others hear of it") { ben.group("Buchclub") != null }
+            // Her account tells of the group before the message does; so far it could be one she has been in for years.
+            val key = Bytes(ada.store.read { grpQueries.byId(id).executeAsOne().master_key })
+            dora.store.write { adopt(KnownGroup(GroupRef(id, key, 0), blocked = false, archived = false, markedUnread = false, mutedUntil = 0), 1) }
+            dora.engine.jobs.nudge()
+            until("the group is read") { dora.store.read { grpQueries.byId(id).executeAsOne().standing } == Standing.MEMBER }
+            assertNull(dora.group("Buchclub"))
+            phone.comeBack()
+            until("Dora sees it") { dora.group("Buchclub") != null }
+            assertEquals(GroupNews.ADDED to dora.person(ada), dora.byWhom().first())
+            until("and is told once") { dora.told.count { it == "arrived" } == 1 }
+
+            // Whoever left and is added again sees that as well, also when others changed something meanwhile.
+            assertEquals(GroupResult.DONE, cem.groups.edit(id, GroupEdit.Leave()))
+            until("Cem is out") { ada.role(id, cem) == null }
+            assertEquals(GroupResult.DONE, ada.groups.edit(id, GroupEdit.Rename("Lesekreis")))
+            val before = cem.told.count { it == "arrived" }
+            assertEquals(GroupResult.DONE, ada.groups.edit(id, GroupEdit.Add(listOf(ada.person(cem)))))
+            until("Cem is in again") { cem.group("Lesekreis")?.standing == Standing.MEMBER }
+            assertEquals(GroupNews.ADDED to cem.person(ada), cem.byWhom().last())
+            assertEquals(before + 1, cem.told.count { it == "arrived" })
         }
     }
 

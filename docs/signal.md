@@ -36,6 +36,11 @@ of actions for the next revision; when someone else was faster, it is made again
 every state the server hands out endorsements for a day or so. With those, one message can be sent to all members at once,
 encrypted with a key of ours that each member's devices got before (`GroupPost`).
 
+Whoever changes a group tells the others with a message without text, which names the new revision and has the signed
+change with it; of a group just made it comes as revision 0 and without a change. For each member the server knows the
+revision they came in with. That is how the message is told that brought us in, no matter whether our account's storage
+had told of the group before (`adopt`).
+
 ## What the account keeps with Signal
 
 - **Storage** (`AccountStorage`): contacts, groups, settings and pins, each a record encrypted with a key of its own,

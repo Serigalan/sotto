@@ -84,7 +84,7 @@ open class Parts(val app: App, val store: Store) {
 
     /** The files of messages, encrypted one by one. */
     val media = MediaFiles(File(app.filesDir, "media"))
-    val signal = Signal(store, media, app.clock, app.power, BuildConfig.VERSION_NAME, File(app.cacheDir, "signal"))
+    val signal = Signal(store, media, app.clock, app.power, notifier, BuildConfig.VERSION_NAME, File(app.cacheDir, "signal"))
     private val online = signal.line.map { it == Line.ONLINE }.stateIn(scope, SharingStarted.Eagerly, false)
     val engine = Engine(store, media, signal.opener, signal.post, signal.uploads, app.clock, app.power, online, notifier) { if (it is Work.ReadLink) calling.links.read(it.key) else signal.work(it) }
 

@@ -53,7 +53,7 @@ internal class GroupReader(secret: GroupSecretParams) {
         for (member in group.members) {
             val id = person(member.userId) as? ServiceId.Aci ?: continue
             val role = if (member.role == Member.Role.ADMINISTRATOR) Role.ADMIN else Role.MEMBER
-            people += GroupMember(id.toServiceIdString(), null, role, key(member.profileKey, id))
+            people += GroupMember(id.toServiceIdString(), null, role, key(member.profileKey, id), since = member.joinedAtVersion.toLong())
         }
         for (invited in group.membersPendingProfileKey) {
             val id = person(invited.member?.userId ?: continue) ?: continue
