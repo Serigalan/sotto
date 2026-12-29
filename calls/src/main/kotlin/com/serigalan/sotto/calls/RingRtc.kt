@@ -94,7 +94,7 @@ class RingRtc(context: Context, self: String, private val number: () -> Int, pri
     override fun drop(call: Long) = manager.drop(CallId(call))
     override fun hangUp() = manager.hangup()
     override fun mute(on: Boolean) = manager.setAudioEnable(!on)
-    override fun message(from: Sender, data: Bytes, age: Long) = manager.receivedCallMessage(UUID.fromString(from.aci), from.device, device, data.array, age)
+    override fun message(from: Sender, data: Bytes, age: Long) = manager.receivedCallMessage(UUID.fromString(from.aci), from.device, device, data.array, age, null)
     override fun answered(request: Long, answer: HttpAnswer?) = if (answer != null) manager.receivedHttpResponse(request, answer.status, answer.body) else manager.httpRequestFailed(request)
 
     override fun open(group: String) = rooms.open(group)
@@ -153,7 +153,7 @@ class RingRtc(context: Context, self: String, private val number: () -> Int, pri
         override fun onSendHttpRequest(request: Long, url: String, method: CallManager.HttpMethod, headers: List<HttpHeader>?, body: ByteArray?) =
             report(Heard.Asks(request, method.name, url, headers.orEmpty().map { it.name to it.value }, body))
 
-        override fun onGroupCallRingUpdate(group: ByteArray, ring: Long, sender: UUID, update: RingUpdate) {
+        override fun onGroupCallRingUpdate(group: ByteArray, ring: Long, sender: UUID, update: RingUpdate, sent: Long?) {
             val what = when (update) {
                 RingUpdate.REQUESTED -> Heard.Rings.What.BEGINS
                 RingUpdate.EXPIRED_REQUEST -> Heard.Rings.What.TOO_LATE
