@@ -6,7 +6,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 # Signal's own libraries. Its servers stop accepting a version after about three months.
 libsignal = "0.110.0"
-ringrtc = "2.78.2"
+ringrtc = "2.79.0"
 wire = "7.2.2"
 sqldelight = "2.4.1"
 sqlcipher = "4.22.0"
