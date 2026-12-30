@@ -142,8 +142,6 @@ class GalleryTest : ScreenTest() {
     @Test fun messages() {
         val ui = MessageMenuUi("Ja. Um zehn am Tor?", "21. Dez., 09:14 · Gelesen", mine = "👍", canEdit = true, reactions = "👍 2")
         shot("20-message") { MessageMenuScreen(ui, MessageMenuActions()) }
-        turn()
-        shot("20-message-2")
         shot("21-delete") { DeleteMessageScreen(true, {}, {}, {}) }
         shot("22-info") { MessageInfoScreen(MessageInfoUi(listOf(FactUi("Gesendet", "21. Dez., 09:14"), FactUi("Bearbeitet", "21. Dez., 09:31")), "3 von 11"), {}, {}) }
         shot("23-recipients") { RecipientsScreen(listOf(FactUi("Ada Lovelace", "Gelesen 09:15"), FactUi("Grace Hopper", "Noch nicht zugestellt")), {}) }

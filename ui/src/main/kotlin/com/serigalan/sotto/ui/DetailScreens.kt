@@ -128,7 +128,8 @@ fun SafetyNumberScreen(ui: SafetyUi, onBack: () -> Unit, onCode: () -> Unit, onV
     Screen(stringResource(R.string.safety_number), onBack, ui.name) {
         if (ui.digits == null) return@Screen EmptyState(stringResource(R.string.safety_none))
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(4f).fillMaxWidth().padding(16.dp)) {
+            // Two rows below, as high as rows are everywhere.
+            Column(Modifier.weight((ROWS - 2).toFloat()).fillMaxWidth().padding(16.dp)) {
                 for (line in ui.digits.chunked(5).chunked(3)) {
                     Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                         for (part in line) TextMMD(part, style = KitType.BodyLarge.copy(fontFamily = FontFamily.Monospace))

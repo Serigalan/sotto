@@ -19,7 +19,6 @@ import com.serigalan.kompakt.kit.EmptyState
 import com.serigalan.kompakt.kit.EntryRow
 import com.serigalan.kompakt.kit.MenuRow
 import com.serigalan.kompakt.kit.Paper
-import com.serigalan.kompakt.kit.PrimaryButton
 import com.serigalan.kompakt.kit.SearchHeader
 
 /** Someone in a list of people, with the number or the username by which one knows them apart. */
@@ -47,7 +46,7 @@ fun ChoosePeopleScreen(
     onBack: () -> Unit, onChoose: (Long, Boolean) -> Unit, onDone: () -> Unit,
 ) {
     Screen(title, onBack, if (chosen.isEmpty()) null else pluralStringResource(R.plurals.people_count, chosen.size, chosen.size), foot = {
-        PrimaryButton(button, onDone, Modifier.fillMaxWidth().padding(16.dp), enabled = !busy && (chosen.isNotEmpty() || !needed))
+        FootButton(button, onDone, enabled = !busy && (chosen.isNotEmpty() || !needed))
     }) {
         Searched(
             search, onSearch, stringResource(R.string.name_or_number), people.size,

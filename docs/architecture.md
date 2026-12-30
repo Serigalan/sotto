@@ -80,9 +80,12 @@ writes them back, again and again if another device was faster. Fields this vers
 
 ## Screens
 
-All of them come from the [Kompakt Kit](https://github.com/Serigalan/kompakt-kit). Lists and menus show exactly
-**six rows to a page**, all equally high, and the page is filled. Menus have no headings between their rows: what
-belongs together gets a page of its own. `Rows` and `Menu` in `ui` see to both, so no screen has to.
+All of them come from the [Kompakt Kit](https://github.com/Serigalan/kompakt-kit). Below the header there is room
+for **seven rows**, and every row of a list or a menu is a seventh of that high on every screen, so a page without
+anything else is filled. A button at the foot (`FootButton`) takes the room of one row, so six are shown above it;
+whatever else takes room, such as a search field, leaves fewer rows, never lower ones. Menus have no headings between
+their rows: what belongs together gets a page of its own. `Rows` and `Menu` in `ui` see to all of this, so no screen
+has to.
 
 A **screen** (`ui`) is a function of its state: `…Ui` says what it shows, `…Actions` what was tapped. A **page**
 (`app`) makes that state from the database with `live`, which reads again whenever one of the tables changed, and

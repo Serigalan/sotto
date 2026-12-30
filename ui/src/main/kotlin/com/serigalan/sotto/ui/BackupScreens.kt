@@ -21,7 +21,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.serigalan.kompakt.kit.EmptyState
-import com.serigalan.kompakt.kit.EntryRow
 import com.serigalan.kompakt.kit.InputField
 import com.serigalan.kompakt.kit.KitType
 import com.serigalan.kompakt.kit.MenuRow
@@ -68,9 +67,10 @@ open class BackupActions {
 /** One kind of backups. What there is to it is only shown while it is on. */
 @Composable
 fun BackupScreen(title: String, ui: BackupUi, on: BackupActions) {
-    Screen(title, on::back) {
+    Screen(title, on::back, foot = {
+        if (ui.on) FootButton(stringResource(if (ui.writing) R.string.writing_backup else R.string.create_backup), on::write, enabled = !ui.writing)
+    }) {
         val kept = ui.kept?.let { pluralStringResource(R.plurals.backups_kept, it, it) }
-        val writing = stringResource(R.string.writing_backup)
         Menu {
             switch(R.string.backup, ui.on, onChange = on::turn)
             if (!ui.on) return@Menu
@@ -78,7 +78,6 @@ fun BackupScreen(title: String, ui: BackupUi, on: BackupActions) {
             if (ui.folder != null) page(R.string.backup_folder, ui.folder, on::folder)
             if (kept != null) page(R.string.backup_keep, kept, on::keep)
             fact(R.string.last_backup, ui.last)
-            if (ui.writing) row("writing") { EntryRow(writing) } else action(R.string.create_backup, onClick = on::write)
         }
     }
 }

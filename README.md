@@ -6,7 +6,7 @@ E Ink screen: black and white, calm, and turned a page at a time.
 Sotto is **unofficial**. It is not made, endorsed or supported by Signal or by Mudita.
 
 <p>
-<img src="docs/pictures/chats.png" width="19%" alt="The list of chats: six rows fill the page, unread ones have a dot and are bold">
+<img src="docs/pictures/chats.png" width="19%" alt="The list of chats: seven rows fill the page, unread ones have a dot and are bold">
 <img src="docs/pictures/chat.png" width="19%" alt="A group chat with a line above the new messages">
 <img src="docs/pictures/message.png" width="19%" alt="What can be done with a message">
 <img src="docs/pictures/call.png" width="19%" alt="A call">

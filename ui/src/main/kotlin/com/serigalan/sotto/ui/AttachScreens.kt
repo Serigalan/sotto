@@ -82,7 +82,7 @@ data class PickUi(val id: Long, val title: String, val detail: String?)
 @Composable
 fun ForwardScreen(messages: List<PickUi>, picked: Set<Long>, start: Int, onBack: () -> Unit, onPick: (Long, Boolean) -> Unit, onNext: () -> Unit) {
     Screen(stringResource(R.string.forward), onBack, pluralStringResource(R.plurals.forward_picked, picked.size, picked.size), foot = {
-        PrimaryButton(stringResource(R.string.next), onNext, Modifier.fillMaxWidth().padding(16.dp), enabled = picked.isNotEmpty())
+        FootButton(stringResource(R.string.next), onNext, enabled = picked.isNotEmpty())
     }) {
         Rows(messages.size, { messages[it].id }, rememberRowPagerState(start)) { i ->
             messages[i].let { CheckRow(it.title, it.id in picked, { on -> onPick(it.id, on) }, it.detail) }
@@ -97,7 +97,7 @@ fun SendToScreen(
     onBack: () -> Unit, onPick: (Long, Boolean) -> Unit, onSend: () -> Unit,
 ) {
     Screen(title, onBack, subtitle, foot = {
-        PrimaryButton(stringResource(R.string.send), onSend, Modifier.fillMaxWidth().padding(16.dp), enabled = picked.isNotEmpty())
+        FootButton(stringResource(R.string.send), onSend, enabled = picked.isNotEmpty())
     }) {
         Column {
             SearchPill(search, onSearch, stringResource(R.string.search), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))

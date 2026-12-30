@@ -62,10 +62,7 @@ class BackupTest : WholeApp() {
         waitFor("Ada Lovelace")
         tapOn("Einstellungen")
         waitFor("Privatsphäre")
-        for (step in way) {
-            if (step == "Backups") turn()
-            tap(step)
-        }
+        for (step in way) tap(step)
     }
 
     /** What the picker for folders answers to the app. */
