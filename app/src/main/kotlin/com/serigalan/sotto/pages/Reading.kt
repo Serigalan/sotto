@@ -31,6 +31,7 @@ internal fun SottoDb.writtenAs(message: Long, words: Words): Pair<String, List<N
 
 /** The message another one answers, if it is still there. */
 internal fun SottoDb.quotedBy(message: Long): Long? {
-    val quote = messageQueries.byId(message).executeAsOneOrNull()?.details?.quote ?: return null
-    return messageQueries.named(quote.author, quote.sentAt).executeAsOneOrNull()?.id
+    val row = messageQueries.byId(message).executeAsOneOrNull() ?: return null
+    val quote = row.details.quote ?: return null
+    return messageQueries.namedIn(row.chat, quote.author, quote.sentAt).executeAsOneOrNull()
 }

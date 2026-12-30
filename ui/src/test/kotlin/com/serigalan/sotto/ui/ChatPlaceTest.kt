@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import org.junit.Assert.assertEquals
@@ -23,17 +24,28 @@ class ChatPlaceTest : ScreenTest() {
     private val place = ChatPlace()
     private var asked = 0
 
+    /** What the message with a quote answers. */
+    private var answered = 15L
+
     private fun open() = show {
         ChatScreen(ui, place, ComposerState(), object : ChatActions() {
             override fun older() {
                 asked++
             }
+
+            override fun quoted(message: Long) = place.show(answered)
         })
     }
 
     /** Turns to older messages, as a finger does that moves down the conversation. */
     private fun back() {
         rule.onRoot().performTouchInput { swipe(Offset(centerX, 250f), Offset(centerX, 550f)) }
+        rule.waitForIdle()
+    }
+
+    /** Turns to newer messages. */
+    private fun on() {
+        rule.onRoot().performTouchInput { swipe(Offset(centerX, 550f), Offset(centerX, 250f)) }
         rule.waitForIdle()
     }
 
@@ -61,6 +73,24 @@ class ChatPlaceTest : ScreenTest() {
         open()
         assertTrue(shown("Nachricht 15"))
         assertTrue(top("Nachricht 15") > 70f)
+    }
+
+    @Test fun aTapOnAQuoteGoesToWhatItAnswers() {
+        val answer = Entry.Message(MessageUi(41, mine = false, text = TextUi("Gern"), quote = QuoteUi("Du", "Nachricht 15"), time = "09:13"))
+        ui = ui.copy(entries = listOf(answer) + ui.entries)
+        open()
+        assertTrue(!shown("Nachricht 15"))
+        // All of the conversation is there already, so nothing but the place changes.
+        rule.onNodeWithText("Du: Nachricht 15", substring = true, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertTrue(shown("Nachricht 15"))
+        assertTrue(top("Nachricht 15") > 70f)
+        // From there it goes on as before, and the same way a second time.
+        repeat(8) { on() }
+        assertTrue(shown("Gern"))
+        rule.onNodeWithText("Du: Nachricht 15", substring = true, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertTrue(shown("Nachricht 15"))
     }
 
     @Test fun whatIsNewComesIntoViewAtTheEnd() {

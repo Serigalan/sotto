@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.serigalan.sotto.model.Details
 import com.serigalan.sotto.model.MessageState
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -69,6 +70,27 @@ class AppTest : WholeApp() {
         tap("Für mich löschen")
         rule.waitUntil(LONG) { newest().first == "Gern, bis morgen!" }
         waitFor("Gern, bis morgen!")
+    }
+
+    @Test fun aQuoteLeadsToWhatItAnswers() {
+        runBlocking {
+            val (chat, asked) = parts.store.read {
+                val chat = chatQueries.overview().executeAsList().first { it.title == "Ada Lovelace" }.id
+                chat to messageQueries.newest(chat, 20).executeAsList().first { "Um zehn am Tor?" in it.body }.id
+            }
+            for (i in 1..12) parts.engine.chatting.write(chat, "Zeile $i", Details())
+            parts.engine.chatting.write(chat, "Zehn passt", Details(), asked)
+            // Or the chat would open at what is new.
+            parts.engine.chatting.read(chat)
+        }
+        tap("Ada Lovelace")
+        val quote = hasText("Ada Lovelace: Ja. Um zehn am Tor?")
+        rule.waitUntil(LONG) { rule.onAllNodes(quote, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
+        waitFor("Zehn passt")
+        rule.onNode(quote, useUnmergedTree = true).performClick()
+        rule.waitUntil(LONG) { rule.onAllNodesWithText("Zehn passt").fetchSemanticsNodes().isEmpty() }
+        waitFor("Ja. Um zehn am Tor?")
+        shot("a7-quoted")
     }
 
     @Test fun draftsAreKept() {

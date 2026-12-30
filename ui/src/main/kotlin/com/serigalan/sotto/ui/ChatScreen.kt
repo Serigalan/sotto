@@ -19,7 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -91,7 +93,10 @@ open class ChatActions {
 @Stable
 class ChatPlace {
     internal val list = LazyListState()
-    private var wanted: Any? = null
+
+    /** Watched by the screen: going to a message that is loaded already changes nothing else. */
+    internal var wanted by mutableStateOf<Any?>(null)
+        private set
     private var newest: Any? = null
 
     /** Brings the entry with this key to the top of the screen, once it is there. */
@@ -148,6 +153,8 @@ private fun Messages(ui: ChatUi, place: ChatPlace, on: ChatActions) {
     BoxWithConstraints(Modifier.fillMaxSize().chatPages(list)) {
         val height = constraints.maxHeight
         val line = with(LocalDensity.current) { 44.dp.roundToPx() }
+        // Read here, so that a new place to go to is followed even if the entries stay the same.
+        place.wanted
         SideEffect { place.follow(ui.entries, height, line) }
         LazyColumn(
             Modifier.fillMaxSize(), list, reverseLayout = true, userScrollEnabled = false,
